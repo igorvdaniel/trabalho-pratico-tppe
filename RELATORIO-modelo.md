@@ -31,7 +31,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 14 | `System.out` no lugar de logging, com entrada bruta | `SistemaCompras` linhas 23 e 64 (imprime `compradorId`, itens e `nome()` do mercado sem sanitizar) | *Substitute Algorithm*: `java.util.logging` com mensagem genérica em uma linha | | |
 | 15 | Nomes ruins (*Mysterious Name*) | `c`, `l`, `p`, `r`, `v`, `f`, `sub` em `SistemaCompras`; `s`, `s2`, `rs`, `ri`, `c` em `PedidoRepositorioJdbc` | *Rename Variable* / *Rename Field* | | |
 | 16 | Laço com `keySet()` + `get()` e `containsKey` manual | `SistemaCompras` linhas 35–43, 90–91, 100–101 | *Replace Loop with Pipeline* / uso de `entrySet()` e `Map.merge` | | |
-| 17 | SQL montado por concatenação e recursos JDBC nunca fechados | `PedidoRepositorioJdbc` construtor, `salvar` e `buscarPorComprador` (`Statement`/`ResultSet` sem `close`, sem transação) | *Substitute Algorithm*: `PreparedStatement` parametrizado + `try-with-resources` + transação | `PedidoRepositorioJdbcTest` | |
+| 17 | SQL montado por concatenação e recursos JDBC nunca fechados | `PedidoRepositorioJdbc` construtor, `salvar` e `buscarPorComprador` (`Statement`/`ResultSet` sem `close`, sem transação) | *Substitute Algorithm*: `PreparedStatement` parametrizado + `try-with-resources` + transação | `PedidoRepositorioJdbcTest` | `a3eb08e` |
 | 18 | Acoplamento temporal / ordem errada de passos | `SistemaCompras` linha 85: o frete é cotado **depois** da compra e fora da escolha do vencedor | *Slide Statements* (cotar frete junto com preços, antes de escolher) | | |
 
 ## 3. TDD: regra por regra
@@ -48,8 +48,8 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-08 | | | | |
 | RN-09 | | | | |
 | RN-10 | | | | |
-| RN-11 | | | | |
-| RN-12 | | | | |
+| RN-11 | `PedidoRepositorioJdbcTest` (`salvarGravaTextoLiteralmenteMesmoComAspasESql`, `buscarComInjecaoSql*`) — parte do repositório | `4602f8b` | `a3eb08e` | |
+| RN-12 | `PedidoRepositorioJdbcTest` (`salvarComFalha*`, `*FechaTodosOsRecursosJdbc`, `*LancaPersistenciaException`, `buscarDevolvePedidosQueNaoPodemSerAlterados`) — parte do repositório | `4602f8b` | `a3eb08e` | |
 
 ## 4. Defesas: técnica, lugar, ataque e teste
 
@@ -58,10 +58,10 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | Barricada | | | | |
 | Fail fast / pré-condição | | | | |
 | Asserção | | | | |
-| Exceção com contexto | | | | |
+| Exceção com contexto | `PedidoRepositorioJdbc` (construtor, `salvar`, `buscarPorComprador`) | `SQLException` engolida com `printStackTrace`; falha silenciosa | `salvarIdDuplicadoLancaPersistenciaExceptionComSQLExceptionComoCausa`, `construtorComConexaoFechadaLancaPersistenciaException`, `buscarComConexaoFechadaLancaPersistenciaException` | Quem chama passa a tratar `PersistenciaException` |
 | Cópia defensiva / imutabilidade | | | | |
-| `try-with-resources` | | | | |
-| Consulta parametrizada | | | | |
+| `try-with-resources` | `PedidoRepositorioJdbc`: todo `Statement`, `PreparedStatement` e `ResultSet` | Vazamento de recursos JDBC, inclusive no caminho de falha | `salvarFechaTodosOsRecursosJdbc`, `salvarComFalhaFechaTodosOsRecursosJdbc`, `buscarFechaTodosOsRecursosJdbc` (dublê com `java.lang.reflect.Proxy`) | Nenhum relevante |
+| Consulta parametrizada | `PedidoRepositorioJdbc`: todos os `INSERT` e `SELECT` | Injeção de SQL; texto com aspas que quebra o SQL | `buscarComInjecaoSqlNaoDevolvePedidosDeOutros`, `buscarComInjecaoSqlNaoAlteraOBanco`, `salvarGravaTextoLiteralmenteMesmoComAspasESql` | Nenhum relevante |
 | Log seguro | | | | |
 
 ## 5. Onde NÃO aplicamos defesa (e por quê)
