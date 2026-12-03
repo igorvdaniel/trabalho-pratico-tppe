@@ -13,7 +13,18 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 | # | Smell encontrado (nome do catálogo) | Onde estava | Refatoração aplicada (nome) | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
-| 1 | | | | | |
+| # | Smell encontrado (nome do catálogo) | Onde estava | Refatoração aplicada (nome) | Teste que protegeu | Commit |
+|---|---|---|---|---|---|
+| 1 | **Método longo** (*Long Method*) e **Responsabilidades misturadas** (*Large Class*) | `SistemaCompras.fecharRodada()` (agrupa lote, cota, escolhe vencedor, compra, fraciona e persiste no mesmo método) | | | |
+| 2 | **Estado estático** (*Global Data*) e **Código morto** (*Dead Code*) | `SistemaCompras.contador` (`static int contador = 0;` incrementado em `fecharRodada()` e nunca usado) | | | |
+| 3 | **Campos públicos** (*Mutable Data*) | `SistemaCompras` — atributos `public mercados` e `public listas` usados na montagem do lote e na cotação | | | |
+| 4 | **Uso de `double` para dinheiro** (*Primitive Obsession*) | `SistemaCompras.fecharRodada()` — variáveis `melhorTotal`, `total` e cálculo `p.doubleValue() * lote.get(sku)` | | | |
+| 5 | **Obsessão por primitivos** (*Primitive Obsession*) | `SistemaCompras.fecharRodada()` — `compradorId` e `sku` trafegando como `String` sem tipo de domínio no lote e na cotação | | | |
+| 6 | **Número mágico** (*Magic Number*) | `SistemaCompras.fecharRodada()` — sentinela `double melhorTotal = 999999999;` | | | |
+| 7 | **`null` como sinal** (*Special Case*) | `SistemaCompras.fecharRodada()` — `vencedor = null`, `melhorPrecos = null` e `if (p == null) { total += 0; }` | | | |
+| 8 | **Comentário que mente** (*Comments*) | `SistemaCompras.fecharRodada()` — `// frete a gente soma depois` (o frete nunca entra na comparação) e comentários redundantes (`// junta todas as listas`, `// pede cotacao pra todo mundo`) | | | |
+| 9 | **Exposição de estruturas internas** (*Mutable Data*) | `SistemaCompras.fecharRodada()` — `TreeMap` mutável `lote` passado a `m.cotarPrecosUnitarios(lote)` e atribuição direta `melhorPrecos = precos` sem cópia defensiva | | | |
+| 10 | **Nomes crípticos** (*Mysterious Name*) | `SistemaCompras.fecharRodada()` — variáveis locais `c`, `l`, `m`, `p` e `t` | | | |
 
 ## 3. TDD: regra por regra
 
