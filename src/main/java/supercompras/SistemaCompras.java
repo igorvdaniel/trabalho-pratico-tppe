@@ -2,8 +2,6 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.logging.Logger;
-import java.util.regex.Pattern;
 
 /**
  * Compras coletivas de supermercado.
@@ -15,14 +13,6 @@ public class SistemaCompras {
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
     static int contador = 0;
 
-    private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
-    private static final Pattern FORMATO_COMPRADOR = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
-    private static final Pattern FORMATO_SKU = Pattern.compile("[A-Z]{3}-[0-9]{4}");
-    private static final int MIN_ITENS = 1;
-    private static final int MAX_ITENS = 20;
-    private static final int MIN_QUANTIDADE = 1;
-    private static final int MAX_QUANTIDADE = 999;
-
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
         this.mercados = mercados;
         this.repo = repo;
@@ -30,44 +20,12 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        if (compradorId == null || !FORMATO_COMPRADOR.matcher(compradorId).matches()) {
-            throw rejeicao("identificador de comprador fora do formato");
-        }
-        Map<String, Integer> copia = copiar(itens);
-        if (copia.size() < MIN_ITENS || copia.size() > MAX_ITENS) {
-            throw rejeicao("a lista deve ter de 1 a 20 itens");
-        }
-        for (Map.Entry<String, Integer> item : copia.entrySet()) {
-            if (item.getKey() == null || !FORMATO_SKU.matcher(item.getKey()).matches()) {
-                throw rejeicao("SKU fora do formato");
-            }
-            Integer quantidade = item.getValue();
-            if (quantidade == null || quantidade < MIN_QUANTIDADE || quantidade > MAX_QUANTIDADE) {
-                throw rejeicao("quantidade fora da faixa de 1 a 999");
-            }
-        }
+        ValidadorEntrada.validarComprador(compradorId);
+        Map<String, Integer> lista = ValidadorEntrada.validarLista(itens);
         if (listas.containsKey(compradorId)) {
-            throw rejeicao("o comprador já enviou uma lista nesta rodada");
+            throw ValidadorEntrada.rejeicao("o comprador já enviou uma lista nesta rodada");
         }
-        listas.put(compradorId, Collections.unmodifiableMap(copia));
-    }
-
-    /** Lê o mapa do chamador uma única vez; daqui em diante só a cópia é usada. */
-    private static Map<String, Integer> copiar(Map<String, Integer> itens) {
-        if (itens == null) {
-            throw rejeicao("lista nula");
-        }
-        try {
-            return new HashMap<>(itens);
-        } catch (RuntimeException e) {
-            throw rejeicao("lista ilegível");
-        }
-    }
-
-    /** Registra a rejeição sem o valor recebido e devolve a exceção para o chamador lançar. */
-    private static EntradaInvalidaException rejeicao(String motivo) {
-        LOG.warning("Lista rejeitada: " + motivo);
-        return new EntradaInvalidaException("Lista rejeitada: " + motivo);
+        listas.put(compradorId, lista);
     }
 
     // fecha a rodada: cota, compra e divide
