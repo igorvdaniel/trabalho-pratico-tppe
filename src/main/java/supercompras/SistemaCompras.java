@@ -114,7 +114,9 @@ public class SistemaCompras {
             BigDecimal freteArredondado = frete.setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal total = somaItens.add(freteArredondado);
 
-            if (melhorTotal == null || total.compareTo(melhorTotal) < 0) {
+            int comparacaoTotal = melhorTotal == null ? -1 : total.compareTo(melhorTotal);
+            if (comparacaoTotal < 0
+                    || (comparacaoTotal == 0 && nome.compareTo(nomeVencedor) < 0)) {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precosCopiados;
