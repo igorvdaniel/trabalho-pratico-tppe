@@ -34,13 +34,15 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 17 | SQL montado por concatenação e recursos JDBC nunca fechados | `PedidoRepositorioJdbc` construtor, `salvar` e `buscarPorComprador` (`Statement`/`ResultSet` sem `close`, sem transação) | *Substitute Algorithm*: `PreparedStatement` parametrizado + `try-with-resources` + transação | `PedidoRepositorioJdbcTest` | `a3eb08e` |
 | 18 | Acoplamento temporal / ordem errada de passos | `SistemaCompras` linha 85: o frete é cotado **depois** da compra e fora da escolha do vencedor | *Slide Statements* (cotar frete junto com preços, antes de escolher) | | |
 | 19 | Obsessão por primitivos: identificadores (*Primitive Obsession*) | `SistemaCompras.fecharRodada`: `compradorId` e `sku` trafegam como `String`, sem tipo de domínio, no lote e na cotação | | | |
+| 20 | Obsessão por primitivos sem barricada (*Primitive Obsession*) | `SistemaCompras.receberLista` linha 22: `compradorId`, SKU e quantidade entram como `String`/`Integer` soltos e nenhum formato é validado na fronteira (RN-01, RN-02) | *Replace Primitive with Object* (`CompradorId`, `Sku`, `ListaDeCompras`, validados na construção) + *Extract Class* (`ValidadorEntrada`) | | |
+| 21 | Comentário redundante (*Comments*) | `SistemaCompras` linha 21 (`// recebe a lista de um comprador` repete o nome do método) | Remover o comentário | | |
 
 ## 3. TDD: regra por regra
 
 | Regra | Teste(s) que a especificam | Commit vermelho (`test:`) | Commit verde (`feat:`/`fix:`) | Refatoração posterior |
 |---|---|---|---|---|
-| RN-01 | | | | |
-| RN-02 | | | | |
+| RN-01 | `ReceberListaTest` (`comprador_idsNoFormatoSaoAceitos`, `comprador_idsForaDoFormatoLancamEntradaInvalida`) | `583f66b` | | |
+| RN-02 | `ReceberListaTest`: formato (`lista_*`, `sku_*`, `quantidade_*`), lista única e nenhum rastro (`unica_*`, `rastro_*`), mensagem e log seguros (`mensagem_*`, `log_*`), cópia defensiva (`copia_alterarOMapaDepoisDoEnvioNaoAfetaOLote`, `copia_mapaQueMudaEntreLeiturasGuardaOQueFoiValidado`) | `583f66b` | | |
 | RN-03 | | | | |
 | RN-04 | | | | |
 | RN-05 | | | | |
