@@ -1,14 +1,20 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.Test;
 
 /**
@@ -26,6 +32,8 @@ public class FecharRodadaParte1Test {
         private final String nome;
         private final Map<String, BigDecimal> precos = new HashMap<>();
         private BigDecimal frete = new BigDecimal("1.00");
+        private String skuAlteradoNoFrete;
+        private BigDecimal precoAlteradoNoFrete;
         private Throwable erroNaCotacao;
         private Throwable erroNoFrete;
         private boolean cotacaoNula;
@@ -45,6 +53,12 @@ public class FecharRodadaParte1Test {
 
         MercadoFalso frete(String valor) {
             this.frete = new BigDecimal(valor);
+            return this;
+        }
+
+        MercadoFalso alterarPrecoNoFrete(String sku, String valor) {
+            this.skuAlteradoNoFrete = sku;
+            this.precoAlteradoNoFrete = new BigDecimal(valor);
             return this;
         }
 
@@ -117,6 +131,9 @@ public class FecharRodadaParte1Test {
             }
             if (erroNoFrete instanceof Error e) {
                 throw e;
+            }
+            if (skuAlteradoNoFrete != null) {
+                precos.put(skuAlteradoNoFrete, precoAlteradoNoFrete);
             }
             return frete;
         }
@@ -277,6 +294,56 @@ public class FecharRodadaParte1Test {
 
         assertEquals(1, alfa.chamadasFrete);
         assertEquals(1, beta.chamadasFrete);
+    }
+
+    @Test
+    public void cotacao_copiaPrecosAntesDoMercadoAlterarOMapa() {
+        MercadoFalso alfa = new MercadoFalso("Alfa")
+                .preco(LEI, "1.00")
+                .alterarPrecoNoFrete(LEI, "100.00");
+        MercadoFalso beta = new MercadoFalso("Beta").preco(LEI, "2.00");
+        SistemaCompras sistema = criarSistema(alfa, beta);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Alfa", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado() {
+        MercadoFalso invalido = new MercadoFalso("Nome\nmalicioso").semCotacao();
+        MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "2.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+        Logger logger = Logger.getLogger(SistemaCompras.class.getName());
+        List<LogRecord> registros = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                registros.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.addHandler(handler);
+
+        try {
+            sistema.receberLista("ana", Map.of(LEI, 1));
+            sistema.fecharRodada();
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertEquals(1, registros.size());
+        assertEquals(Level.WARNING, registros.get(0).getLevel());
+        assertFalse(registros.get(0).getMessage().contains("Nome"));
+        assertFalse(registros.get(0).getMessage().contains("\n"));
     }
 
     @Test
