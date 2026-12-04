@@ -20,11 +20,12 @@ import java.util.Map;
  */
 public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
+    // Textos vindos do mercado ficam em VARCHAR sem tamanho: a especificação não limita o comprimento.
     private static final String CRIAR_PEDIDO = "CREATE TABLE IF NOT EXISTS pedido ("
-            + "id VARCHAR(200) PRIMARY KEY, comprador_id VARCHAR(100), mercado VARCHAR(200), "
-            + "protocolo VARCHAR(200), subtotal DECIMAL(19,2), frete DECIMAL(19,2), total DECIMAL(19,2))";
+            + "id VARCHAR PRIMARY KEY, comprador_id VARCHAR(100), mercado VARCHAR, "
+            + "protocolo VARCHAR, subtotal DECIMAL(19,2), frete DECIMAL(19,2), total DECIMAL(19,2))";
     private static final String CRIAR_PEDIDO_ITEM = "CREATE TABLE IF NOT EXISTS pedido_item ("
-            + "pedido_id VARCHAR(200), sku VARCHAR(20), quantidade INT, valor DECIMAL(19,2))";
+            + "pedido_id VARCHAR, sku VARCHAR(20), quantidade INT, valor DECIMAL(19,2))";
     private static final String INSERIR_PEDIDO = "INSERT INTO pedido "
             + "(id, comprador_id, mercado, protocolo, subtotal, frete, total) VALUES (?, ?, ?, ?, ?, ?, ?)";
     private static final String INSERIR_ITEM = "INSERT INTO pedido_item "
