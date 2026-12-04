@@ -18,7 +18,6 @@ public class SistemaCompras {
         this.repo = repo;
     }
 
-    // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         ValidadorEntrada.validarComprador(compradorId);
         Map<String, Integer> lista = ValidadorEntrada.validarLista(itens);
