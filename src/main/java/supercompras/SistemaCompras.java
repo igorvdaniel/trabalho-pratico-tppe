@@ -3,6 +3,7 @@ package supercompras;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.logging.Logger;
+import java.math.RoundingMode;
 
 /**
  * Compras coletivas de supermercado.
@@ -49,7 +50,7 @@ public class SistemaCompras {
         Map<String, Integer> loteImutavel = Collections.unmodifiableMap(lote);
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
-        double melhorTotal = 999999999;
+        BigDecimal melhorTotal = null;
         Map<String, BigDecimal> melhorPrecos = null;
         BigDecimal melhorFrete = null;
         String nomeVencedor = null;
@@ -102,15 +103,22 @@ public class SistemaCompras {
                 continue;
             }
 
-            double total = 0;
+            BigDecimal somaItens = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);            
             for (String sku : loteImutavel.keySet()) {
-                total += precosCopiados.get(sku).doubleValue() * loteImutavel.get(sku);
+                BigDecimal quantidade = BigDecimal.valueOf(loteImutavel.get(sku));
+                BigDecimal valorSku = precosCopiados.get(sku)
+                    .multiply(quantidade)
+                    .setScale(2, RoundingMode.HALF_EVEN);
+                somaItens = somaItens.add(valorSku);
             }
-            if (total < melhorTotal) {
+            BigDecimal freteArredondado = frete.setScale(2, RoundingMode.HALF_EVEN);
+            BigDecimal total = somaItens.add(freteArredondado);
+
+            if (melhorTotal == null || total.compareTo(melhorTotal) < 0) {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precosCopiados;
-                melhorFrete = frete;
+                melhorFrete = freteArredondado;
                 nomeVencedor = nome;
             }
         }
