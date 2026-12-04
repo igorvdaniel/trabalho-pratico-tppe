@@ -11,7 +11,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 ## 2. Code smells e refatorações
 
-> Catálogo levantado na leitura do legado (commit `9a85682`). A coluna de refatoração traz a refatoração **planejada**; "Teste que protegeu" e "Commit" são preenchidos quando ela for aplicada.
+> Catálogo levantado na leitura do legado (commit `9a85682`). A coluna de refatoração traz a refatoração **planejada**; "Teste que protegeu" e "Commit" são preenchidos quando ela for aplicada (ou validada).
 
 | # | Smell encontrado (nome do catálogo) | Onde estava | Refatoração aplicada (nome) | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
@@ -25,7 +25,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 8 | Código duplicado (*Duplicated Code*) | Arredondamento `Math.round(x * 100) / 100.0` repetido 4×; montagem de SQL e leitura de `ResultSet` repetidas em `PedidoRepositorioJdbc` | *Extract Method* (`arredondar`, `lerPedido`, `lerItens`) | | |
 | 9 | Comentários que mentem (*Comments* como desodorante) | `SistemaCompras` linha 62 ("frete a gente soma depois": o frete nunca entra na comparação); comentários redundantes ("junta todas as listas", "pede cotacao pra todo mundo"); linha 89 ("divide entre os compradores": o frete é dividido igualmente, contrariando RN-07); Javadoc "funciona na maioria dos casos" | *Extract Method* com nome que diz a intenção + remover/corrigir o comentário | | |
 | 10 | `null` como sinal (*Null as signal* / falta de *Special Case*) | `SistemaCompras` linhas 24–26 (lista nula ignorada em silêncio), 56–57 (preço ausente vira 0), 46/76 (`vencedor` e `melhorPrecos` começam nulos; `vencedor` nulo gera NPE), 74/82 (`protocolo` nulo), 83/108 (`freteLote` nulo) | *Replace Error Code with Exception* (`EntradaInvalidaException`, `SemCotacaoValidaException`, `CompraNaoRealizadaException`) / *Introduce Special Case* | | |
-| 11 | Exposição de estruturas internas (*Encapsulate Collection* ausente) | `receberLista` guarda o mapa do chamador (linha 27); `p.setItens(l)` compartilha o mesmo mapa (linha 97); o `TreeMap` mutável `lote` é passado a `cotarPrecosUnitarios` e `melhorPrecos = precos` guarda o mapa do mercado sem cópia; getters de `Pedido` e `ResultadoRodada` devolvem coleções mutáveis | *Encapsulate Collection* (cópia defensiva na entrada, `Map.copyOf`/`List.copyOf` na saída) | | |
+| 11 | Exposição de estruturas internas (*Encapsulate Collection* ausente) | `receberLista` guarda o mapa do chamador (linha 27); `p.setItens(l)` compartilha o mesmo mapa (linha 97); `TreeMap` mutável `lote` passado a `cotarPrecosUnitarios` e `melhorPrecos = precos` sem cópia; getters de `Pedido` e `ResultadoRodada` devolvem coleções mutáveis | *Encapsulate Collection* (`Collections.unmodifiableMap` no lote enviado à cotação; cópias defensivas/imutáveis nas demais bordas) | `FecharRodadaParte1Test` (`lote_todosOsMercadosRecebemOMesmoLote`) | `4a685dc` |
 | 12 | Classe de dados mutável (*Data Class* / *Mutable Data*) | `Pedido`: só getters e setters, montado campo a campo | *Remove Setting Method* + construtor completo (ou `record`) imutável | | |
 | 13 | Tratamento de erro engolido / genérico demais | `SistemaCompras` linha 63 (`catch (Throwable)`, captura até `Error`), 77–79 (`printStackTrace`), 86–87 (`catch` vazio); `PedidoRepositorioJdbc` (todo `SQLException` só é impresso) | *Replace catch genérico* por captura específica + exceção com contexto (`PersistenciaException` com causa) | | |
 | 14 | `System.out` no lugar de logging, com entrada bruta | `SistemaCompras` linhas 23 e 64 (imprime `compradorId`, itens e `nome()` do mercado sem sanitizar) | *Substitute Algorithm*: `java.util.logging` com mensagem genérica em uma linha | | |
@@ -33,7 +33,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 16 | Laço com `keySet()` + `get()` e `containsKey` manual | `SistemaCompras` linhas 35–43, 90–91, 100–101 | *Replace Loop with Pipeline* / uso de `entrySet()` e `Map.merge` | | |
 | 17 | SQL montado por concatenação e recursos JDBC nunca fechados | `PedidoRepositorioJdbc` construtor, `salvar` e `buscarPorComprador` (`Statement`/`ResultSet` sem `close`, sem transação) | *Substitute Algorithm*: `PreparedStatement` parametrizado + `try-with-resources` + transação | `PedidoRepositorioJdbcTest` | `a3eb08e` |
 | 18 | Acoplamento temporal / ordem errada de passos | `SistemaCompras` linha 85: o frete é cotado **depois** da compra e fora da escolha do vencedor | *Slide Statements* (cotar frete junto com preços, antes de escolher) | | |
-| 19 | Obsessão por primitivos: identificadores (*Primitive Obsession*) | `SistemaCompras.fecharRodada`: `compradorId` e `sku` trafegam como `String`, sem tipo de domínio, no lote e na cotação | | | |
+| 19 | Obsessão por primitivos: identificadores (*Primitive Obsession*) | `SistemaCompras.fecharRodada`: `compradorId` e `sku` trafegam como `String`, sem tipo de domínio, no lote e na cotação | *Replace Primitive with Object* / validação estrita por regra de domínio | | |
 
 ## 3. TDD: regra por regra
 
@@ -41,8 +41,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 |---|---|---|---|---|
 | RN-01 | | | | |
 | RN-02 | | | | |
-| RN-03 | | | | |
-| RN-04 | | | | |
+| RN-03 | `FecharRodadaParte1Test` (`lote_todosOsMercadosRecebemOMesmoLote`) | `6d30b3b` | `4a685dc` | || RN-04 | | | | |
 | RN-05 | | | | |
 | RN-06 | | | | |
 | RN-07 | | | | |
@@ -51,7 +50,6 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-10 | | | | |
 | RN-11 | `PedidoRepositorioJdbcTest` (`salvarGravaTextoLiteralmenteMesmoComAspasESql`, `buscarComInjecaoSql*`, `salvarGravaTextoLongoSemCortarNemFalhar`) — parte do repositório | `4602f8b`; textos longos: `2130bcf` | `a3eb08e`; textos longos: `f8c7fd9` | |
 | RN-12 | `PedidoRepositorioJdbcTest` (`salvarComFalha*`, `salvarComErroInesperadoDesfazPedidoERestauraAutocommit`, `*FechaTodosOsRecursosJdbc`, `*LancaPersistenciaException`, `buscarDevolvePedidosQueNaoPodemSerAlterados`) — parte do repositório | `4602f8b`; falha que não é `SQLException`: `66d8c86` | `a3eb08e`; falha que não é `SQLException`: `264bd0d` | |
-
 ## 4. Defesas: técnica, lugar, ataque e teste
 
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
