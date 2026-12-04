@@ -49,15 +49,15 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-08 | | | | |
 | RN-09 | | | | |
 | RN-10 | | | | |
-| RN-11 | `PedidoRepositorioJdbcTest` (`salvarGravaTextoLiteralmenteMesmoComAspasESql`, `buscarComInjecaoSql*`) — parte do repositório | `4602f8b` | `a3eb08e` | |
-| RN-12 | `PedidoRepositorioJdbcTest` (`salvarComFalha*`, `*FechaTodosOsRecursosJdbc`, `*LancaPersistenciaException`, `buscarDevolvePedidosQueNaoPodemSerAlterados`) — parte do repositório | `4602f8b` | `a3eb08e` | |
+| RN-11 | `PedidoRepositorioJdbcTest` (`salvarGravaTextoLiteralmenteMesmoComAspasESql`, `buscarComInjecaoSql*`, `salvarGravaTextoLongoSemCortarNemFalhar`) — parte do repositório | `4602f8b`; textos longos: `2130bcf` | `a3eb08e`; textos longos: `f8c7fd9` | |
+| RN-12 | `PedidoRepositorioJdbcTest` (`salvarComFalha*`, `salvarComErroInesperadoDesfazPedidoERestauraAutocommit`, `*FechaTodosOsRecursosJdbc`, `*LancaPersistenciaException`, `buscarDevolvePedidosQueNaoPodemSerAlterados`) — parte do repositório | `4602f8b`; falha que não é `SQLException`: `66d8c86` | `a3eb08e`; falha que não é `SQLException`: `264bd0d` | |
 
 ## 4. Defesas: técnica, lugar, ataque e teste
 
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
 |---|---|---|---|---|
 | Barricada | | | | |
-| Fail fast / pré-condição | | | | |
+| Fail fast / pré-condição | `PedidoRepositorioJdbc` (construtor): conexão nula lança `IllegalArgumentException` | `NullPointerException` sem contexto ao criar o esquema, que não diz qual argumento estava errado | `construtorComConexaoNulaFalhaImediatamente` | Uma verificação a mais no construtor |
 | Asserção | | | | |
 | Exceção com contexto | `PedidoRepositorioJdbc` (construtor, `salvar`, `buscarPorComprador`) | `SQLException` engolida com `printStackTrace`; falha silenciosa | `salvarIdDuplicadoLancaPersistenciaExceptionComSQLExceptionComoCausa`, `construtorComConexaoFechadaLancaPersistenciaException`, `buscarComConexaoFechadaLancaPersistenciaException` | Quem chama passa a tratar `PersistenciaException` |
 | Cópia defensiva / imutabilidade | | | | |
