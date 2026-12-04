@@ -2,12 +2,16 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Compras coletivas de supermercado.
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
+    private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
+    private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
+
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -47,28 +51,67 @@ public class SistemaCompras {
         Mercado vencedor = null;
         double melhorTotal = 999999999;
         Map<String, BigDecimal> melhorPrecos = null;
+        BigDecimal melhorFrete = null;
+        String nomeVencedor = null;
         for (Mercado m : mercados) {
-            double total = 0;
-            Map<String, BigDecimal> precos = null;
+            Map<String, BigDecimal> precosRecebidos = null;
+            boolean chamadaCotacaoFalhou = false;
             try {
-                precos = m.cotarPrecosUnitarios(loteImutavel);
-                for (String sku : loteImutavel.keySet()) {
-                    BigDecimal p = precos.get(sku);
-                    if (p == null) {
-                        total += 0;
-                    } else {
-                        total += p.doubleValue() * loteImutavel.get(sku);
+                precosRecebidos = m.cotarPrecosUnitarios(loteImutavel);
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                chamadaCotacaoFalhou = true;
+            }
+
+            Map<String, BigDecimal> precosCopiados = new TreeMap<>();
+            boolean precosValidos = !chamadaCotacaoFalhou && precosRecebidos != null;
+            if (precosValidos) {
+                try {
+                    for (String sku : loteImutavel.keySet()) {
+                        BigDecimal preco = precosRecebidos.get(sku);
+                        if (preco == null || preco.compareTo(PRECO_MINIMO) < 0) {
+                            precosValidos = false;
+                            break;
+                        }
+                        precosCopiados.put(sku, preco);
                     }
+                } catch (RuntimeException e) {
+                    precosValidos = false;
                 }
-                // frete a gente soma depois
-            } catch (Throwable t) {
-                System.out.println("erro no mercado " + m.nome());
+            }
+
+            BigDecimal frete = null;
+            boolean chamadaFreteFalhou = false;
+            try {
+                frete = m.frete(loteImutavel);
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                chamadaFreteFalhou = true;
+            }
+
+            String nome = null;
+            boolean nomeValido = true;
+            try {
+                nome = m.nome();
+            } catch (RuntimeException e) {
+                nomeValido = false;
+            }
+
+            if (chamadaCotacaoFalhou || chamadaFreteFalhou || !precosValidos
+                    || frete == null || frete.signum() < 0
+                    || !nomeValido || nome == null || nome.isBlank()) {
+                registrarCotacaoInvalida();
                 continue;
+            }
+
+            double total = 0;
+            for (String sku : loteImutavel.keySet()) {
+                total += precosCopiados.get(sku).doubleValue() * loteImutavel.get(sku);
             }
             if (total < melhorTotal) {
                 melhorTotal = total;
                 vencedor = m;
-                melhorPrecos = precos;
+                melhorPrecos = precosCopiados;
+                melhorFrete = frete;
+                nomeVencedor = nome;
             }
         }
         // compra
@@ -79,13 +122,9 @@ public class SistemaCompras {
             e.printStackTrace();
         }
         ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = vencedor.nome();
+        r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
-        BigDecimal freteLote = null;
-        try {
-            freteLote = vencedor.frete(loteImutavel);
-        } catch (Exception e) {
-        }
+        BigDecimal freteLote = melhorFrete;
         double totalLote = 0;
         // divide entre os compradores
         for (String c : listas.keySet()) {
@@ -93,7 +132,7 @@ public class SistemaCompras {
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
             p.setCompradorId(c);
-            p.setMercado(vencedor.nome());
+            p.setMercado(nomeVencedor);
             p.setProtocolo(protocolo);
             p.setItens(l);
             double sub = 0;
@@ -116,5 +155,9 @@ public class SistemaCompras {
         r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
         listas.clear();
         return r;
+    }
+
+    private static void registrarCotacaoInvalida() {
+        LOGGER.warning("Cotação de mercado descartada");
     }
 }
