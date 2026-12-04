@@ -11,7 +11,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 ## 2. Code smells e refatorações
 
-> Catálogo levantado na leitura do legado (commit `9a85682`). A coluna de refatoração traz a refatoração **planejada**; "Teste que protegeu" e "Commit" são preenchidos quando ela for aplicada.
+> Catálogo levantado na leitura do legado (commit `9a85682`). A coluna de refatoração traz a refatoração **planejada**; "Teste que protegeu" e "Commit" são preenchidos quando ela for aplicada (ou validada).
 
 | # | Smell encontrado (nome do catálogo) | Onde estava | Refatoração aplicada (nome) | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
@@ -25,7 +25,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 8 | Código duplicado (*Duplicated Code*) | Arredondamento `Math.round(x * 100) / 100.0` repetido 4×; montagem de SQL e leitura de `ResultSet` repetidas em `PedidoRepositorioJdbc` | *Extract Method* (`arredondar`, `lerPedido`, `lerItens`) | | |
 | 9 | Comentários que mentem (*Comments* como desodorante) | `SistemaCompras` linha 62 ("frete a gente soma depois": o frete nunca entra na comparação); comentários redundantes ("junta todas as listas", "pede cotacao pra todo mundo"); linha 89 ("divide entre os compradores": o frete é dividido igualmente, contrariando RN-07); Javadoc "funciona na maioria dos casos" | *Extract Method* com nome que diz a intenção + remover/corrigir o comentário | | |
 | 10 | `null` como sinal (*Null as signal* / falta de *Special Case*) | `SistemaCompras` linhas 24–26 (lista nula ignorada em silêncio), 56–57 (preço ausente vira 0), 46/76 (`vencedor` e `melhorPrecos` começam nulos; `vencedor` nulo gera NPE), 74/82 (`protocolo` nulo), 83/108 (`freteLote` nulo) | *Replace Error Code with Exception* (`EntradaInvalidaException`, `SemCotacaoValidaException`, `CompraNaoRealizadaException`) / *Introduce Special Case* | | |
-| 11 | Exposição de estruturas internas (*Encapsulate Collection* ausente) | `receberLista` guarda o mapa do chamador (linha 27); `p.setItens(l)` compartilha o mesmo mapa (linha 97); o `TreeMap` mutável `lote` é passado a `cotarPrecosUnitarios` e `melhorPrecos = precos` guarda o mapa do mercado sem cópia; getters de `Pedido` e `ResultadoRodada` devolvem coleções mutáveis | *Encapsulate Collection* (cópia defensiva na entrada, `Map.copyOf`/`List.copyOf` na saída) | | |
+| 11 | Exposição de estruturas internas (*Encapsulate Collection* ausente) | `receberLista` guarda o mapa do chamador (linha 27); `p.setItens(l)` compartilha o mesmo mapa (linha 97); `TreeMap` mutável `lote` passado a `cotarPrecosUnitarios` e `melhorPrecos = precos` sem cópia; getters de `Pedido` e `ResultadoRodada` devolvem coleções mutáveis | *Encapsulate Collection* (`Collections.unmodifiableMap` no lote enviado à cotação; cópia defensiva dos preços cotados) | `FecharRodadaParte1Test` (`lote_todosOsMercadosRecebemOMesmoLote`, `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`) | `86a2e78`, `0f962bd` |
 | 12 | Classe de dados mutável (*Data Class* / *Mutable Data*) | `Pedido`: só getters e setters, montado campo a campo | *Remove Setting Method* + construtor completo (ou `record`) imutável | | |
 | 13 | Tratamento de erro engolido / genérico demais | `SistemaCompras` linha 63 (`catch (Throwable)`, captura até `Error`), 77–79 (`printStackTrace`), 86–87 (`catch` vazio); `PedidoRepositorioJdbc` (todo `SQLException` só é impresso) | *Replace catch genérico* por captura específica + exceção com contexto (`PersistenciaException` com causa) | | |
 | 14 | `System.out` no lugar de logging, com entrada bruta | `SistemaCompras` linhas 23 e 64 (imprime `compradorId`, itens e `nome()` do mercado sem sanitizar) | *Substitute Algorithm*: `java.util.logging` com mensagem genérica em uma linha | | |
@@ -33,7 +33,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 16 | Laço com `keySet()` + `get()` e `containsKey` manual | `SistemaCompras` linhas 35–43, 90–91, 100–101 | *Replace Loop with Pipeline* / uso de `entrySet()` e `Map.merge` | | |
 | 17 | SQL montado por concatenação e recursos JDBC nunca fechados | `PedidoRepositorioJdbc` construtor, `salvar` e `buscarPorComprador` (`Statement`/`ResultSet` sem `close`, sem transação) | *Substitute Algorithm*: `PreparedStatement` parametrizado + `try-with-resources` + transação | `PedidoRepositorioJdbcTest` | `a3eb08e` |
 | 18 | Acoplamento temporal / ordem errada de passos | `SistemaCompras` linha 85: o frete é cotado **depois** da compra e fora da escolha do vencedor | *Slide Statements* (cotar frete junto com preços, antes de escolher) | | |
-| 19 | Obsessão por primitivos: identificadores (*Primitive Obsession*) | `SistemaCompras.fecharRodada`: `compradorId` e `sku` trafegam como `String`, sem tipo de domínio, no lote e na cotação | | | |
+| 19 | Obsessão por primitivos: identificadores (*Primitive Obsession*) | `SistemaCompras.fecharRodada`: `compradorId` e `sku` trafegam como `String`, sem tipo de domínio, no lote e na cotação | *Replace Primitive with Object* / validação estrita por regra de domínio | | |
 
 ## 3. TDD: regra por regra
 
@@ -41,10 +41,10 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 |---|---|---|---|---|
 | RN-01 | | | | |
 | RN-02 | | | | |
-| RN-03 | | | | |
-| RN-04 | | | | |
-| RN-05 | | | | |
-| RN-06 | | | | |
+| RN-03 | `FecharRodadaParte1Test` (`lote_todosOsMercadosRecebemOMesmoLote`) | `6d30b3b` | `86a2e78` | |
+| RN-04 | `FecharRodadaParte1Test` (`escolha_mercadoIndisponivelEDescartado`, `escolha_mercadoComRuntimeExceptionEDescartado`, `escolha_descartaCotacaoQueNaoTemTodosOsSkus`, `escolha_descartaMapaDePrecosNulo`, `escolha_descartaPrecoNulo`, `escolha_descartaPrecoAbaixoDeUmCentavo`, `escolha_descartaFreteNulo`, `escolha_descartaFreteNegativo`, `escolha_descartaMercadoIndisponivelAoCalcularFrete`, `escolha_descartaRuntimeExceptionAoCalcularFrete`, `escolha_descartaNomeNulo`, `escolha_descartaNomeEmBranco`, `cotacao_consultaFreteDeCadaMercado`, `cotacao_ErrorPropaga`, `cotacao_ErrorNoFretePropaga`, `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`, `cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado`) | `6d30b3b`, `afbae69` | `0f962bd` | |
+| RN-05 | `FecharRodadaParte1Test` (`escolha_consideraFreteNaEscolhaDoMercado`, `escolha_arredondaCadaSkuAntesDeSomar`, `escolha_arredondaPrecoComHalfEvenSemEmpate`, `escolha_arredondaFreteComHalfEven`) | `6d30b3b` | `3d173fe` | |
+| RN-06 | `FecharRodadaParte1Test` (`escolha_empateEscolheNomeAlfabeticamenteMenor`) | `6d30b3b` | `75b4a27` | |
 | RN-07 | | | | |
 | RN-08 | | | | |
 | RN-09 | | | | |
@@ -56,14 +56,14 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
 |---|---|---|---|---|
-| Barricada | | | | |
+| Barricada | `SistemaCompras.fecharRodada()`: valida nome, mapa de preços, preço mínimo por SKU e frete devolvidos pelo mercado; descarta exceções `MercadoIndisponivelException` e `RuntimeException`, sem capturar `Error` | Impede que cotações incompletas ou inválidas participem da escolha e preserva erros graves para propagação | `escolha_descartaCotacaoQueNaoTemTodosOsSkus`, `escolha_descartaPrecoAbaixoDeUmCentavo`, `escolha_descartaFreteNegativo`, `escolha_descartaNomeNulo`, `escolha_mercadoComRuntimeExceptionEDescartado`, `cotacao_ErrorPropaga`, `cotacao_ErrorNoFretePropaga` | Uma cotação inválida desqualifica o mercado |
 | Fail fast / pré-condição | `PedidoRepositorioJdbc` (construtor): conexão nula lança `IllegalArgumentException` | `NullPointerException` sem contexto ao criar o esquema, que não diz qual argumento estava errado | `construtorComConexaoNulaFalhaImediatamente` | Uma verificação a mais no construtor |
 | Asserção | | | | |
 | Exceção com contexto | `PedidoRepositorioJdbc` (construtor, `salvar`, `buscarPorComprador`) | `SQLException` engolida com `printStackTrace`; falha silenciosa | `salvarIdDuplicadoLancaPersistenciaExceptionComSQLExceptionComoCausa`, `construtorComConexaoFechadaLancaPersistenciaException`, `buscarComConexaoFechadaLancaPersistenciaException` | Quem chama passa a tratar `PersistenciaException` |
-| Cópia defensiva / imutabilidade | | | | |
+| Cópia defensiva / imutabilidade | `SistemaCompras.fecharRodada()`: copia os preços dos SKUs do lote assim que recebe a cotação | Alterações posteriores no mapa mantido pelo mercado não mudam os preços considerados | `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`; para o lote, `lote_todosOsMercadosRecebemOMesmoLote` | Uma cópia dos preços por mercado |
 | `try-with-resources` | `PedidoRepositorioJdbc`: todo `Statement`, `PreparedStatement` e `ResultSet` | Vazamento de recursos JDBC, inclusive no caminho de falha | `salvarFechaTodosOsRecursosJdbc`, `salvarComFalhaFechaTodosOsRecursosJdbc`, `buscarFechaTodosOsRecursosJdbc` (dublê com `java.lang.reflect.Proxy`) | Nenhum relevante |
 | Consulta parametrizada | `PedidoRepositorioJdbc`: todos os `INSERT` e `SELECT` | Injeção de SQL; texto com aspas que quebra o SQL | `buscarComInjecaoSqlNaoDevolvePedidosDeOutros`, `buscarComInjecaoSqlNaoAlteraOBanco`, `salvarGravaTextoLiteralmenteMesmoComAspasESql` | Nenhum relevante |
-| Log seguro | | | | |
+| Log seguro | `SistemaCompras.registrarCotacaoInvalida()`: registra aviso genérico com `java.util.logging`, sem incluir nome ou dados do mercado | Registra o descarte sem expor dados externos ou permitir quebra de linha no log | `cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado` | Um aviso por mercado desqualificado |
 
 ## 5. Onde NÃO aplicamos defesa (e por quê)
 

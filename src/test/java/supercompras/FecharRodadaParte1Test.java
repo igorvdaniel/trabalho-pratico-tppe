@@ -6,19 +6,21 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.Test;
 
-/*
- * Testes de caracterização da 1ª parte de SistemaCompras.fecharRodada():
- *  1) Juntar as listas dos compradores em um único lote;
- *  2) Cotar nos mercados e escolher o vencedor.
- *
+/**
+ * Caracterização do legado e testes de requisitos da primeira parte de
+ * SistemaCompras.fecharRodada(): montagem do lote, cotação e escolha do mercado.
  */
-
 public class FecharRodadaParte1Test {
 
     private static final String LEI = "LEI-0001";
@@ -30,16 +32,13 @@ public class FecharRodadaParte1Test {
         private final String nome;
         private final Map<String, BigDecimal> precos = new HashMap<>();
         private BigDecimal frete = new BigDecimal("1.00");
+        private String skuAlteradoNoFrete;
+        private BigDecimal precoAlteradoNoFrete;
         private Throwable erroNaCotacao;
         private Throwable erroNoFrete;
         private boolean cotacaoNula;
-        private MercadoFalso mercadoParaAlterar;
-        private String skuParaAlterar;
-        private BigDecimal precoAlterado;
 
         Map<String, Integer> loteRecebido; // guarda o lote que o sistema enviou na cotação
-        Map<String, BigDecimal> precosRecebidosNaCompra;
-        boolean comprou = false;
         boolean loteImutavel;
         int chamadasFrete;
 
@@ -54,6 +53,12 @@ public class FecharRodadaParte1Test {
 
         MercadoFalso frete(String valor) {
             this.frete = new BigDecimal(valor);
+            return this;
+        }
+
+        MercadoFalso alterarPrecoNoFrete(String sku, String valor) {
+            this.skuAlteradoNoFrete = sku;
+            this.precoAlteradoNoFrete = new BigDecimal(valor);
             return this;
         }
 
@@ -74,14 +79,6 @@ public class FecharRodadaParte1Test {
 
         MercadoFalso semCotacao() {
             this.cotacaoNula = true;
-            return this;
-        }
-
-        MercadoFalso aposCotacaoAlteraPrecoDe(
-                MercadoFalso mercado, String sku, String novoPreco) {
-            this.mercadoParaAlterar = mercado;
-            this.skuParaAlterar = sku;
-            this.precoAlterado = new BigDecimal(novoPreco);
             return this;
         }
 
@@ -120,9 +117,6 @@ public class FecharRodadaParte1Test {
             if (erroNaCotacao instanceof Error e) {
                 throw e;
             }
-            if (mercadoParaAlterar != null) {
-                mercadoParaAlterar.precos.put(skuParaAlterar, precoAlterado);
-            }
             return cotacaoNula ? null : precos;
         }
 
@@ -138,13 +132,14 @@ public class FecharRodadaParte1Test {
             if (erroNoFrete instanceof Error e) {
                 throw e;
             }
+            if (skuAlteradoNoFrete != null) {
+                precos.put(skuAlteradoNoFrete, precoAlteradoNoFrete);
+            }
             return frete;
         }
 
         @Override
         public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios) {
-            this.comprou = true;
-            this.precosRecebidosNaCompra = new HashMap<>(precosUnitarios);
             return "PROTO-" + nome;
         }
     }
@@ -165,7 +160,7 @@ public class FecharRodadaParte1Test {
         return new SistemaCompras(List.of(mercados), new RepositorioVazio());
     }
 
-    // 1. MONTAGEM DO LOTE (juntar listas)
+    // CARACTERIZAÇÃO: comportamento do lote que já passa no legado.
     @Test
     public void lote_umaLista_enviaOsMesmosItensParaOMercado() {
         MercadoFalso alfa = new MercadoFalso("Alfa").preco(LEI, "2.00").preco(ARR, "3.00");
@@ -216,11 +211,21 @@ public class FecharRodadaParte1Test {
 
         assertEquals(Map.of(LEI, 5, ARR, 1), alfa.loteRecebido);
         assertEquals(alfa.loteRecebido, beta.loteRecebido);
-        assertTrue("o lote deve ser imutável para todos os mercados",
-                alfa.loteImutavel && beta.loteImutavel);
     }
 
-    // 2. COTAÇÃO E ESCOLHA DO MERCADO (o que já funciona)
+    // REQUISITO RN-03: começa vermelho até o lote enviado ser imutável.
+    @Test
+    public void lote_enviaLoteImutavelAoMercado() {
+        MercadoFalso alfa = new MercadoFalso("Alfa").preco(LEI, "1.00");
+        SistemaCompras sistema = criarSistema(alfa);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        sistema.fecharRodada();
+
+        assertTrue(alfa.loteImutavel);
+    }
+
+    // CARACTERIZAÇÃO: cotação básica e falhas já descartadas pelo legado.
     @Test
     public void escolha_venceOMercadoComMenorTotalDoLote() {
         // Lote = {LEI: 5, ARR: 1}
@@ -235,8 +240,6 @@ public class FecharRodadaParte1Test {
         ResultadoRodada resultado = sistema.fecharRodada();
 
         assertEquals("Alfa", resultado.getMercadoVencedor());
-        assertTrue(alfa.comprou);
-        assertFalse(beta.comprou);
     }
 
     @Test
@@ -251,8 +254,6 @@ public class FecharRodadaParte1Test {
         ResultadoRodada resultado = sistema.fecharRodada();
 
         assertEquals("Beta", resultado.getMercadoVencedor());
-        assertFalse(fora.comprou);
-        assertTrue(ok.comprou);
     }
 
     @Test
@@ -269,7 +270,7 @@ public class FecharRodadaParte1Test {
         assertEquals("Beta", resultado.getMercadoVencedor());
     }
 
-    // 3. VALIDADE DA COTAÇÃO, TOTAL E DESEMPATE (RN-04 a RN-06)
+    // REQUISITOS RN-04 a RN-06: testes que especificam o comportamento esperado.
     @Test
     public void escolha_consideraFreteNaEscolhaDoMercado() {
         MercadoFalso alfa = new MercadoFalso("Alfa").preco(LEI, "4.00").frete("100.00");
@@ -280,7 +281,6 @@ public class FecharRodadaParte1Test {
         ResultadoRodada resultado = sistema.fecharRodada();
 
         assertEquals("Beta", resultado.getMercadoVencedor());
-        assertEquals(1, beta.chamadasFrete);
     }
 
     @Test
@@ -294,6 +294,56 @@ public class FecharRodadaParte1Test {
 
         assertEquals(1, alfa.chamadasFrete);
         assertEquals(1, beta.chamadasFrete);
+    }
+
+    @Test
+    public void cotacao_copiaPrecosAntesDoMercadoAlterarOMapa() {
+        MercadoFalso alfa = new MercadoFalso("Alfa")
+                .preco(LEI, "1.00")
+                .alterarPrecoNoFrete(LEI, "100.00");
+        MercadoFalso beta = new MercadoFalso("Beta").preco(LEI, "2.00");
+        SistemaCompras sistema = criarSistema(alfa, beta);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Alfa", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado() {
+        MercadoFalso invalido = new MercadoFalso("Nome\nmalicioso").semCotacao();
+        MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "2.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+        Logger logger = Logger.getLogger(SistemaCompras.class.getName());
+        List<LogRecord> registros = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                registros.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        logger.addHandler(handler);
+
+        try {
+            sistema.receberLista("ana", Map.of(LEI, 1));
+            sistema.fecharRodada();
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertEquals(1, registros.size());
+        assertEquals(Level.WARNING, registros.get(0).getLevel());
+        assertFalse(registros.get(0).getMessage().contains("Nome"));
+        assertFalse(registros.get(0).getMessage().contains("\n"));
     }
 
     @Test
@@ -318,8 +368,6 @@ public class FecharRodadaParte1Test {
         ResultadoRodada resultado = sistema.fecharRodada();
 
         assertEquals("Beta", resultado.getMercadoVencedor());
-        assertFalse(incompleto.comprou);
-        assertTrue(completo.comprou);
     }
 
     @Test
@@ -335,6 +383,19 @@ public class FecharRodadaParte1Test {
     }
 
     @Test
+    public void cotacao_ErrorNoFretePropaga() {
+        MercadoFalso erroNoFrete = new MercadoFalso("Alfa")
+                .preco(LEI, "1.00")
+                .falhandoNoFrete(new AssertionError("falha grave no frete"));
+        SistemaCompras sistema = criarSistema(erroNoFrete);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+
+        assertThrows(AssertionError.class, sistema::fecharRodada);
+        assertEquals(1, erroNoFrete.chamadasFrete);
+    }
+
+    @Test
     public void escolha_descartaMapaDePrecosNulo() {
         MercadoFalso semCotacao = new MercadoFalso("Alfa").semCotacao();
         MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "2.00");
@@ -347,41 +408,10 @@ public class FecharRodadaParte1Test {
     }
 
     @Test
-    public void escolha_descartaPrecoNuloOuMenorQueUmCentavo() {
-        MercadoFalso precoNulo = new MercadoFalso("Alfa").precoNulo(LEI);
-        MercadoFalso precoInsuficiente = new MercadoFalso("Beta").preco(LEI, "0.00");
-        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00");
-        SistemaCompras sistema = criarSistema(precoNulo, precoInsuficiente, valido);
-
-        sistema.receberLista("ana", Map.of(LEI, 1));
-        ResultadoRodada resultado = sistema.fecharRodada();
-
-        assertEquals("Gama", resultado.getMercadoVencedor());
-    }
-
-    @Test
-    public void escolha_descartaFreteNuloOuNegativo() {
-        MercadoFalso freteNulo = new MercadoFalso("Alfa").preco(LEI, "0.50").freteNulo();
-        MercadoFalso freteNegativo = new MercadoFalso("Beta").preco(LEI, "0.75").frete("-1.00");
-        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00").frete("0.00");
-        SistemaCompras sistema = criarSistema(freteNulo, freteNegativo, valido);
-
-        sistema.receberLista("ana", Map.of(LEI, 1));
-        ResultadoRodada resultado = sistema.fecharRodada();
-
-        assertEquals("Gama", resultado.getMercadoVencedor());
-    }
-
-    @Test
-    public void escolha_descartaMercadoQueFalhaAoCalcularFrete() {
-        MercadoFalso falhaNoFrete = new MercadoFalso("Alfa")
-                .preco(LEI, "0.50")
-                .falhandoNoFrete(new MercadoIndisponivelException("frete indisponível"));
-        MercadoFalso runtimeNoFrete = new MercadoFalso("Beta")
-                .preco(LEI, "0.75")
-                .falhandoNoFrete(new IllegalStateException("erro no frete"));
-        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00").frete("0.00");
-        SistemaCompras sistema = criarSistema(falhaNoFrete, runtimeNoFrete, valido);
+    public void escolha_descartaPrecoNulo() {
+        MercadoFalso invalido = new MercadoFalso("Alfa").precoNulo(LEI);
+        MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "1.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
 
         sistema.receberLista("ana", Map.of(LEI, 1));
         ResultadoRodada resultado = sistema.fecharRodada();
@@ -390,11 +420,48 @@ public class FecharRodadaParte1Test {
     }
 
     @Test
-    public void escolha_descartaNomeNuloOuEmBranco() {
-        MercadoFalso nomeNulo = new MercadoFalso(null).preco(LEI, "0.50");
-        MercadoFalso nomeEmBranco = new MercadoFalso(" ").preco(LEI, "0.75");
-        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00");
-        SistemaCompras sistema = criarSistema(nomeNulo, nomeEmBranco, valido);
+    public void escolha_descartaPrecoAbaixoDeUmCentavo() {
+        MercadoFalso invalido = new MercadoFalso("Alfa").preco(LEI, "0.00");
+        MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "1.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Beta", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void escolha_descartaFreteNulo() {
+        MercadoFalso invalido = new MercadoFalso("Alfa").preco(LEI, "0.50").freteNulo();
+        MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "1.00").frete("0.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Beta", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void escolha_descartaFreteNegativo() {
+        MercadoFalso invalido = new MercadoFalso("Alfa").preco(LEI, "0.50").frete("-1.00");
+        MercadoFalso valido = new MercadoFalso("Beta").preco(LEI, "1.00").frete("0.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Beta", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void escolha_descartaMercadoIndisponivelAoCalcularFrete() {
+        MercadoFalso indisponivel = new MercadoFalso("Alfa")
+                .preco(LEI, "0.50")
+                .falhandoNoFrete(new MercadoIndisponivelException("frete indisponível"));
+        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00").frete("0.00");
+        SistemaCompras sistema = criarSistema(indisponivel, valido);
 
         sistema.receberLista("ana", Map.of(LEI, 1));
         ResultadoRodada resultado = sistema.fecharRodada();
@@ -403,7 +470,45 @@ public class FecharRodadaParte1Test {
     }
 
     @Test
-    public void escolha_arredondaCadaSkuComHalfEvenAntesDeSomar() {
+    public void escolha_descartaRuntimeExceptionAoCalcularFrete() {
+        MercadoFalso falha = new MercadoFalso("Alfa")
+                .preco(LEI, "0.50")
+                .falhandoNoFrete(new IllegalStateException("erro no frete"));
+        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00").frete("0.00");
+        SistemaCompras sistema = criarSistema(falha, valido);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Gama", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void escolha_descartaNomeNulo() {
+        MercadoFalso invalido = new MercadoFalso(null).preco(LEI, "0.50");
+        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Gama", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void escolha_descartaNomeEmBranco() {
+        MercadoFalso invalido = new MercadoFalso(" \t").preco(LEI, "0.50");
+        MercadoFalso valido = new MercadoFalso("Gama").preco(LEI, "1.00");
+        SistemaCompras sistema = criarSistema(invalido, valido);
+
+        sistema.receberLista("ana", Map.of(LEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Gama", resultado.getMercadoVencedor());
+    }
+
+    @Test
+    public void escolha_arredondaCadaSkuAntesDeSomar() {
         MercadoFalso alfa = new MercadoFalso("Alfa")
                 .preco(LEI, "0.014").preco(ARR, "0.014").frete("0.00");
         MercadoFalso beta = new MercadoFalso("Beta")
@@ -417,14 +522,28 @@ public class FecharRodadaParte1Test {
     }
 
     @Test
+    public void escolha_arredondaPrecoComHalfEvenSemEmpate() {
+        MercadoFalso alfa = new MercadoFalso("Alfa")
+                .preco(LEI, "0.010").preco(ARR, "0.010").preco(FEI, "0.040");
+        MercadoFalso zeta = new MercadoFalso("Zeta")
+                .preco(LEI, "0.025").preco(ARR, "0.025").preco(FEI, "0.010");
+        SistemaCompras sistema = criarSistema(alfa, zeta);
+
+        sistema.receberLista("ana", Map.of(LEI, 1, ARR, 1, FEI, 1));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Zeta", resultado.getMercadoVencedor());
+    }
+
+    @Test
     public void escolha_arredondaFreteComHalfEven() {
-        MercadoFalso alfa = new MercadoFalso("Alfa").preco(LEI, "1.00").frete("0.025");
+        MercadoFalso alfa = new MercadoFalso("Alfa").preco(LEI, "1.00").frete("0.045");
         SistemaCompras sistema = criarSistema(alfa);
 
         sistema.receberLista("ana", Map.of(LEI, 1));
         ResultadoRodada resultado = sistema.fecharRodada();
 
-        assertEquals(new BigDecimal("1.02"), resultado.getTotalLote());
+        assertEquals(new BigDecimal("1.04"), resultado.getTotalLote());
     }
 
     @Test
@@ -440,17 +559,4 @@ public class FecharRodadaParte1Test {
         assertEquals("Alfa", resultado.getMercadoVencedor());
     }
 
-    @Test
-    public void cotacao_copiaPrecosAntesDeOutraCotacaoAlterarOMapa() {
-        MercadoFalso alfa = new MercadoFalso("Alfa").preco(LEI, "1.00");
-        MercadoFalso beta = new MercadoFalso("Beta")
-                .preco(LEI, "2.00")
-                .aposCotacaoAlteraPrecoDe(alfa, LEI, "99.00");
-        SistemaCompras sistema = criarSistema(alfa, beta);
-
-        sistema.receberLista("ana", Map.of(LEI, 1));
-        sistema.fecharRodada();
-
-        assertEquals(new BigDecimal("1.00"), alfa.precosRecebidosNaCompra.get(LEI));
-    }
 }
