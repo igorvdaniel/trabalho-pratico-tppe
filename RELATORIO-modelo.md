@@ -43,7 +43,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-02 | | | | |
 | RN-03 | `FecharRodadaParte1Test` (`lote_todosOsMercadosRecebemOMesmoLote`) | `6d30b3b` | `86a2e78` | |
 | RN-04 | `FecharRodadaParte1Test` (`escolha_mercadoIndisponivelEDescartado`, `escolha_mercadoComRuntimeExceptionEDescartado`, `escolha_descartaCotacaoQueNaoTemTodosOsSkus`, `escolha_descartaMapaDePrecosNulo`, `escolha_descartaPrecoNulo`, `escolha_descartaPrecoAbaixoDeUmCentavo`, `escolha_descartaFreteNulo`, `escolha_descartaFreteNegativo`, `escolha_descartaMercadoIndisponivelAoCalcularFrete`, `escolha_descartaRuntimeExceptionAoCalcularFrete`, `escolha_descartaNomeNulo`, `escolha_descartaNomeEmBranco`, `cotacao_consultaFreteDeCadaMercado`, `cotacao_ErrorPropaga`, `cotacao_ErrorNoFretePropaga`, `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`, `cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado`) | `6d30b3b`, `afbae69` | `0f962bd` | |
-| RN-05 | | | | |
+| RN-05 | `FecharRodadaParte1Test` (`escolha_consideraFreteNaEscolhaDoMercado`, `escolha_arredondaCadaSkuAntesDeSomar`, `escolha_arredondaPrecoComHalfEvenSemEmpate`, `escolha_arredondaFreteComHalfEven`) | `6d30b3b` | `3d173fe` | |
 | RN-06 | | | | |
 | RN-07 | | | | |
 | RN-08 | | | | |
@@ -51,6 +51,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-10 | | | | |
 | RN-11 | `PedidoRepositorioJdbcTest` (`salvarGravaTextoLiteralmenteMesmoComAspasESql`, `buscarComInjecaoSql*`, `salvarGravaTextoLongoSemCortarNemFalhar`) — parte do repositório | `4602f8b`; textos longos: `2130bcf` | `a3eb08e`; textos longos: `f8c7fd9` | |
 | RN-12 | `PedidoRepositorioJdbcTest` (`salvarComFalha*`, `salvarComErroInesperadoDesfazPedidoERestauraAutocommit`, `*FechaTodosOsRecursosJdbc`, `*LancaPersistenciaException`, `buscarDevolvePedidosQueNaoPodemSerAlterados`) — parte do repositório | `4602f8b`; falha que não é `SQLException`: `66d8c86` | `a3eb08e`; falha que não é `SQLException`: `264bd0d` | |
+
 ## 4. Defesas: técnica, lugar, ataque e teste
 
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
@@ -59,7 +60,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | Fail fast / pré-condição | `PedidoRepositorioJdbc` (construtor): conexão nula lança `IllegalArgumentException` | `NullPointerException` sem contexto ao criar o esquema, que não diz qual argumento estava errado | `construtorComConexaoNulaFalhaImediatamente` | Uma verificação a mais no construtor |
 | Asserção | | | | |
 | Exceção com contexto | `PedidoRepositorioJdbc` (construtor, `salvar`, `buscarPorComprador`) | `SQLException` engolida com `printStackTrace`; falha silenciosa | `salvarIdDuplicadoLancaPersistenciaExceptionComSQLExceptionComoCausa`, `construtorComConexaoFechadaLancaPersistenciaException`, `buscarComConexaoFechadaLancaPersistenciaException` | Quem chama passa a tratar `PersistenciaException` |
-| Cópia defensiva / imutabilidade | `SistemaCompras.fecharRodada()`: copia os preços dos SKUs do lote assim que recebe a cotação | Alterações posteriores no mapa mantido pelo mercado não mudam os preços considerados | `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`; para o lote, `lote_enviaLoteImutavelAoMercado` | Uma cópia dos preços por mercado |
+| Cópia defensiva / imutabilidade | `SistemaCompras.fecharRodada()`: copia os preços dos SKUs do lote assim que recebe a cotação | Alterações posteriores no mapa mantido pelo mercado não mudam os preços considerados | `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`; para o lote, `lote_todosOsMercadosRecebemOMesmoLote` | Uma cópia dos preços por mercado |
 | `try-with-resources` | `PedidoRepositorioJdbc`: todo `Statement`, `PreparedStatement` e `ResultSet` | Vazamento de recursos JDBC, inclusive no caminho de falha | `salvarFechaTodosOsRecursosJdbc`, `salvarComFalhaFechaTodosOsRecursosJdbc`, `buscarFechaTodosOsRecursosJdbc` (dublê com `java.lang.reflect.Proxy`) | Nenhum relevante |
 | Consulta parametrizada | `PedidoRepositorioJdbc`: todos os `INSERT` e `SELECT` | Injeção de SQL; texto com aspas que quebra o SQL | `buscarComInjecaoSqlNaoDevolvePedidosDeOutros`, `buscarComInjecaoSqlNaoAlteraOBanco`, `salvarGravaTextoLiteralmenteMesmoComAspasESql` | Nenhum relevante |
 | Log seguro | `SistemaCompras.registrarCotacaoInvalida()`: registra aviso genérico com `java.util.logging`, sem incluir nome ou dados do mercado | Registra o descarte sem expor dados externos ou permitir quebra de linha no log | `cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado` | Um aviso por mercado desqualificado |
