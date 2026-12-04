@@ -34,15 +34,15 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 17 | SQL montado por concatenação e recursos JDBC nunca fechados | `PedidoRepositorioJdbc` construtor, `salvar` e `buscarPorComprador` (`Statement`/`ResultSet` sem `close`, sem transação) | *Substitute Algorithm*: `PreparedStatement` parametrizado + `try-with-resources` + transação | `PedidoRepositorioJdbcTest` | `a3eb08e` |
 | 18 | Acoplamento temporal / ordem errada de passos | `SistemaCompras` linha 85: o frete é cotado **depois** da compra e fora da escolha do vencedor | *Slide Statements* (cotar frete junto com preços, antes de escolher) | | |
 | 19 | Obsessão por primitivos: identificadores (*Primitive Obsession*) | `SistemaCompras.fecharRodada`: `compradorId` e `sku` trafegam como `String`, sem tipo de domínio, no lote e na cotação | | | |
-| 20 | Obsessão por primitivos sem barricada (*Primitive Obsession*) | `SistemaCompras.receberLista` linha 22: `compradorId`, SKU e quantidade entram como `String`/`Integer` soltos e nenhum formato é validado na fronteira (RN-01, RN-02) | *Replace Primitive with Object* (`CompradorId`, `Sku`, `ListaDeCompras`, validados na construção) + *Extract Class* (`ValidadorEntrada`) | | |
-| 21 | Comentário redundante (*Comments*) | `SistemaCompras` linha 21 (`// recebe a lista de um comprador` repete o nome do método) | Remover o comentário | | |
+| 20 | Obsessão por primitivos sem barricada (*Primitive Obsession*) | `SistemaCompras.receberLista` linha 22: `compradorId`, SKU e quantidade entram como `String`/`Integer` soltos e nenhum formato é validado na fronteira (RN-01, RN-02) | *Extract Class*: a validação vira a barricada `ValidadorEntrada`. *Replace Primitive with Object* (`CompradorId`, `Sku`) não foi aplicado | `ReceberListaTest` | `b036d44` |
+| 21 | Comentário redundante (*Comments*) | `SistemaCompras` linha 21 (`// recebe a lista de um comprador` repete o nome do método) | Remover o comentário | `ReceberListaTest` | `01657b4` |
 
 ## 3. TDD: regra por regra
 
 | Regra | Teste(s) que a especificam | Commit vermelho (`test:`) | Commit verde (`feat:`/`fix:`) | Refatoração posterior |
 |---|---|---|---|---|
-| RN-01 | `ReceberListaTest` (`comprador_idsNoFormatoSaoAceitos`, `comprador_idsForaDoFormatoLancamEntradaInvalida`) | `583f66b` | | |
-| RN-02 | `ReceberListaTest`: formato (`lista_*`, `sku_*`, `quantidade_*`), lista única e nenhum rastro (`unica_*`, `rastro_*`), mensagem e log seguros (`mensagem_*`, `log_*`), cópia defensiva (`copia_alterarOMapaDepoisDoEnvioNaoAfetaOLote`, `copia_mapaQueMudaEntreLeiturasGuardaOQueFoiValidado`) | `583f66b` | | |
+| RN-01 | `ReceberListaTest` (`comprador_idsNoFormatoSaoAceitos`, `comprador_idsForaDoFormatoLancamEntradaInvalida`) | `583f66b` | `64edc20` | `b036d44` (*Extract Class* `ValidadorEntrada`), `01657b4` |
+| RN-02 | `ReceberListaTest`: formato (`lista_*`, `sku_*`, `quantidade_*`), lista única e nenhum rastro (`unica_*`, `rastro_*`), mensagem e log seguros (`mensagem_*`, `log_*`), cópia defensiva (`copia_alterarOMapaDepoisDoEnvioNaoAfetaOLote`, `copia_mapaQueMudaEntreLeiturasGuardaOQueFoiValidado`) | `583f66b` | `64edc20` | `b036d44` (*Extract Class* `ValidadorEntrada`), `01657b4` |
 | RN-03 | | | | |
 | RN-04 | | | | |
 | RN-05 | | | | |
@@ -58,14 +58,14 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
 |---|---|---|---|---|
-| Barricada | | | | |
+| Barricada | `ValidadorEntrada`, chamado no início de `SistemaCompras.receberLista` | Comprador, SKU ou quantidade inválidos (ou hostis) chegando ao lote, aos mercados e ao banco | `comprador_idsForaDoFormatoLancamEntradaInvalida`, `sku_foraDoFormatoLancaEntradaInvalida`, `quantidade_foraDe1a999LancaEntradaInvalida`, `lista_*`, `rastro_*` | Uma regex e um laço de até 20 itens por lista; em troca, o resto do sistema não precisa revalidar |
 | Fail fast / pré-condição | `PedidoRepositorioJdbc` (construtor): conexão nula lança `IllegalArgumentException` | `NullPointerException` sem contexto ao criar o esquema, que não diz qual argumento estava errado | `construtorComConexaoNulaFalhaImediatamente` | Uma verificação a mais no construtor |
 | Asserção | | | | |
 | Exceção com contexto | `PedidoRepositorioJdbc` (construtor, `salvar`, `buscarPorComprador`) | `SQLException` engolida com `printStackTrace`; falha silenciosa | `salvarIdDuplicadoLancaPersistenciaExceptionComSQLExceptionComoCausa`, `construtorComConexaoFechadaLancaPersistenciaException`, `buscarComConexaoFechadaLancaPersistenciaException` | Quem chama passa a tratar `PersistenciaException` |
-| Cópia defensiva / imutabilidade | | | | |
+| Cópia defensiva / imutabilidade | `ValidadorEntrada.validarLista`: lê o mapa do chamador **uma única vez** (`new HashMap<>(itens)`), valida a cópia e guarda `Collections.unmodifiableMap` | Validar uma coisa e guardar outra: mapa alterado depois do envio, por outra *thread* ou por uma implementação maliciosa | `copia_alterarOMapaDepoisDoEnvioNaoAfetaOLote`, `copia_mapaQueMudaEntreLeiturasGuardaOQueFoiValidado` | Uma cópia de no máximo 20 entradas por lista |
 | `try-with-resources` | `PedidoRepositorioJdbc`: todo `Statement`, `PreparedStatement` e `ResultSet` | Vazamento de recursos JDBC, inclusive no caminho de falha | `salvarFechaTodosOsRecursosJdbc`, `salvarComFalhaFechaTodosOsRecursosJdbc`, `buscarFechaTodosOsRecursosJdbc` (dublê com `java.lang.reflect.Proxy`) | Nenhum relevante |
 | Consulta parametrizada | `PedidoRepositorioJdbc`: todos os `INSERT` e `SELECT` | Injeção de SQL; texto com aspas que quebra o SQL | `buscarComInjecaoSqlNaoDevolvePedidosDeOutros`, `buscarComInjecaoSqlNaoAlteraOBanco`, `salvarGravaTextoLiteralmenteMesmoComAspasESql` | Nenhum relevante |
-| Log seguro | | | | |
+| Log seguro | `ValidadorEntrada.rejeicao`: `WARNING` via `java.util.logging` com motivo fixo; a mensagem da `EntradaInvalidaException` também é genérica | *Log injection* (`\n` forjando linhas) e vazamento de dado sensível no log ou na mensagem | `log_rejeicaoEhRegistradaComWarningEmUmaLinhaSemAEntradaBruta`, `mensagem_naoContemOIdentificadorNemOSkuRejeitado` | Diagnóstico menos detalhado: o log diz o motivo, mas não qual valor foi rejeitado |
 
 ## 5. Onde NÃO aplicamos defesa (e por quê)
 
