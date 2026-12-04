@@ -141,6 +141,22 @@ public class PedidoRepositorioJdbcTest {
     }
 
     @Test
+    public void salvarGravaTextoLongoSemCortarNemFalhar() {
+        // mercado e protocolo vêm de sistema externo e a especificação não limita o tamanho deles
+        String mercadoLongo = "M".repeat(5000);
+        String protocoloLongo = "P".repeat(5000);
+        repo.salvar(pedido(protocoloLongo, "ana", mercadoLongo));
+
+        List<Pedido> pedidos = repo.buscarPorComprador("ana");
+
+        assertEquals(1, pedidos.size());
+        assertEquals(mercadoLongo, pedidos.get(0).getMercado());
+        assertEquals(protocoloLongo, pedidos.get(0).getProtocolo());
+        assertEquals(protocoloLongo + "-ana", pedidos.get(0).getId());
+        assertEquals(Map.of("LEI-0001", 2, "ARR-0002", 1), pedidos.get(0).getItens());
+    }
+
+    @Test
     public void salvarNaoFechaAConexao() throws SQLException {
         repo.salvar(pedido("PROTO-1", "ana", "Mercado A"));
 
