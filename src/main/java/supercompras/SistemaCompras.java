@@ -31,7 +31,7 @@ public class SistemaCompras {
     public ResultadoRodada fecharRodada() {
         contador++;
         // junta todas as listas
-        Map<String, Integer> lote = new TreeMap<>();
+        Map<String, Integer> lote = new TreeMap<>();        
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
             for (String sku : l.keySet()) {
@@ -42,6 +42,7 @@ public class SistemaCompras {
                 }
             }
         }
+        Map<String, Integer> loteImutavel = Collections.unmodifiableMap(lote);
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
         double melhorTotal = 999999999;
@@ -50,13 +51,13 @@ public class SistemaCompras {
             double total = 0;
             Map<String, BigDecimal> precos = null;
             try {
-                precos = m.cotarPrecosUnitarios(lote);
-                for (String sku : lote.keySet()) {
+                precos = m.cotarPrecosUnitarios(loteImutavel);
+                for (String sku : loteImutavel.keySet()) {
                     BigDecimal p = precos.get(sku);
                     if (p == null) {
                         total += 0;
                     } else {
-                        total += p.doubleValue() * lote.get(sku);
+                        total += p.doubleValue() * loteImutavel.get(sku);
                     }
                 }
                 // frete a gente soma depois
@@ -73,7 +74,7 @@ public class SistemaCompras {
         // compra
         String protocolo = null;
         try {
-            protocolo = vencedor.comprar(lote, melhorPrecos);
+            protocolo = vencedor.comprar(loteImutavel, melhorPrecos);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -82,7 +83,7 @@ public class SistemaCompras {
         r.protocolo = protocolo;
         BigDecimal freteLote = null;
         try {
-            freteLote = vencedor.frete(lote);
+            freteLote = vencedor.frete(loteImutavel);
         } catch (Exception e) {
         }
         double totalLote = 0;
