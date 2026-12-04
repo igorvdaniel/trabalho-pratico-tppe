@@ -94,6 +94,16 @@ public class PedidoRepositorioJdbcTest {
         }
     }
 
+    @Test
+    public void construtorComConexaoNulaFalhaImediatamente() {
+        try {
+            new PedidoRepositorioJdbc(null);
+            fail("esperava IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            // esperado: pré-condição violada por quem chamou
+        }
+    }
+
     // ---------------------------------------------------------------- salvar
 
     @Test
@@ -197,6 +207,26 @@ public class PedidoRepositorioJdbcTest {
 
         assertTrue(conexao.getAutoCommit());
         assertFalse(conexao.isClosed());
+    }
+
+    @Test
+    public void salvarComErroInesperadoDesfazPedidoERestauraAutocommit() throws SQLException {
+        // quantidade nula: o INSERT do pedido passa e o do item falha com NullPointerException,
+        // que não é SQLException; a transação também precisa ser desfeita nesse caminho
+        Pedido p = pedido("PROTO-1", "ana", "Mercado A");
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put("LEI-0001", null);
+        p.setItens(itens);
+        boolean falhou = false;
+        try {
+            repo.salvar(p);
+        } catch (RuntimeException e) {
+            falhou = true;
+        }
+
+        assertTrue("salvar deveria falhar", falhou);
+        assertTrue("autocommit deve ser restaurado em qualquer falha", conexao.getAutoCommit());
+        assertTrue("pedido não pode ficar pela metade", repo.buscarPorComprador("ana").isEmpty());
     }
 
     @Test
