@@ -65,6 +65,10 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
             desfazer(e);
             restaurarAutocommit(autocommitOriginal, e);
             throw new PersistenciaException("Falha ao salvar pedido", e);
+        } catch (RuntimeException e) {
+            desfazer(e);
+            restaurarAutocommit(autocommitOriginal, e);
+            throw e;
         }
         restaurarAutocommit(autocommitOriginal, null);
     }
@@ -95,7 +99,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     /** Desfaz a transação; uma falha no rollback não esconde a falha original. */
-    private void desfazer(SQLException original) {
+    private void desfazer(Exception original) {
         try {
             conexao.rollback();
         } catch (SQLException e) {
@@ -104,7 +108,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     /** Com uma falha original pendente, a falha da restauração fica suprimida nela. */
-    private void restaurarAutocommit(boolean autocommitOriginal, SQLException original) {
+    private void restaurarAutocommit(boolean autocommitOriginal, Exception original) {
         try {
             conexao.setAutoCommit(autocommitOriginal);
         } catch (SQLException e) {
