@@ -44,7 +44,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-03 | `FecharRodadaParte1Test` (`lote_todosOsMercadosRecebemOMesmoLote`) | `6d30b3b` | `86a2e78` | |
 | RN-04 | `FecharRodadaParte1Test` (`escolha_mercadoIndisponivelEDescartado`, `escolha_mercadoComRuntimeExceptionEDescartado`, `escolha_descartaCotacaoQueNaoTemTodosOsSkus`, `escolha_descartaMapaDePrecosNulo`, `escolha_descartaPrecoNulo`, `escolha_descartaPrecoAbaixoDeUmCentavo`, `escolha_descartaFreteNulo`, `escolha_descartaFreteNegativo`, `escolha_descartaMercadoIndisponivelAoCalcularFrete`, `escolha_descartaRuntimeExceptionAoCalcularFrete`, `escolha_descartaNomeNulo`, `escolha_descartaNomeEmBranco`, `cotacao_consultaFreteDeCadaMercado`, `cotacao_ErrorPropaga`, `cotacao_ErrorNoFretePropaga`, `cotacao_copiaPrecosAntesDoMercadoAlterarOMapa`, `cotacao_mercadoInvalidoRegistraAvisoSemDadosDoMercado`) | `6d30b3b`, `afbae69` | `0f962bd` | |
 | RN-05 | `FecharRodadaParte1Test` (`escolha_consideraFreteNaEscolhaDoMercado`, `escolha_arredondaCadaSkuAntesDeSomar`, `escolha_arredondaPrecoComHalfEvenSemEmpate`, `escolha_arredondaFreteComHalfEven`) | `6d30b3b` | `3d173fe` | |
-| RN-06 | | | | |
+| RN-06 | `FecharRodadaParte1Test` (`escolha_empateEscolheNomeAlfabeticamenteMenor`) | `6d30b3b` | `75b4a27` | |
 | RN-07 | | | | |
 | RN-08 | | | | |
 | RN-09 | | | | |
