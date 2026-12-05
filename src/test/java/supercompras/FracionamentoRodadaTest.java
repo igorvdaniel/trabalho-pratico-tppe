@@ -130,4 +130,30 @@ public class FracionamentoRodadaTest {
         valor("3.50", p.getTotal());
         valor("3.50", r.getTotalLote());
     }
+    @Test
+    public void fracionamento_maiorRestoNaoSegueArredondamentoIndividual() {
+        SistemaCompras s = sistema(Map.of(LEITE, new BigDecimal("0.014")), "0.00");
+        s.receberLista("caio", Map.of(LEITE, 1));
+        s.receberLista("bia", Map.of(LEITE, 1));
+        s.receberLista("ana", Map.of(LEITE, 1));
+        ResultadoRodada r = s.fecharRodada();
+        valor("0.02", pedido(r, "ana").getValoresPorSku().get(LEITE));
+        valor("0.01", pedido(r, "bia").getValoresPorSku().get(LEITE));
+        valor("0.01", pedido(r, "caio").getValoresPorSku().get(LEITE));
+        valor("0.04", r.getTotalLote());
+        valor("0.04", r.getPedidos().stream().map(Pedido::getTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    @Test
+    public void resultado_colecoesRetornadasSaoImutaveis() {
+        SistemaCompras s = sistema(Map.of(LEITE, new BigDecimal("2.00")), "0.00");
+        s.receberLista("ana", Map.of(LEITE, 1));
+        ResultadoRodada r = s.fecharRodada();
+        Pedido p = pedido(r, "ana");
+        assertThrows(UnsupportedOperationException.class, () -> p.getItens().put(LEITE, 9));
+        assertThrows(UnsupportedOperationException.class,
+                () -> p.getValoresPorSku().put(LEITE, BigDecimal.ZERO));
+        assertThrows(UnsupportedOperationException.class, () -> r.getPedidos().clear());
+    }
 }
