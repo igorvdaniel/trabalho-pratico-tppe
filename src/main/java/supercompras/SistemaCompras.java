@@ -32,11 +32,15 @@ public class SistemaCompras {
         listas.put(compradorId, lista);
     }
 
-    // fecha a rodada: cota, compra e divide
-    public ResultadoRodada fecharRodada() {
-        contador++;
-        // junta todas as listas
-        Map<String, Integer> lote = new TreeMap<>();        
+    private record SelecaoMercado(
+            Mercado mercado,
+            Map<String, BigDecimal> precos,
+            BigDecimal frete,
+            String nome) {
+    }
+
+    private Map<String, Integer> montarLote() {
+        Map<String, Integer> lote = new TreeMap<>();
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
             for (String sku : l.keySet()) {
@@ -47,13 +51,16 @@ public class SistemaCompras {
                 }
             }
         }
-        Map<String, Integer> loteImutavel = Collections.unmodifiableMap(lote);
-        // pede cotacao pra todo mundo
+        return Collections.unmodifiableMap(lote);
+    }
+
+    private SelecaoMercado cotarESelecionarMercado(Map<String, Integer> loteImutavel) {
         Mercado vencedor = null;
         BigDecimal melhorTotal = null;
         Map<String, BigDecimal> melhorPrecos = null;
         BigDecimal melhorFrete = null;
         String nomeVencedor = null;
+
         for (Mercado m : mercados) {
             Map<String, BigDecimal> precosRecebidos = null;
             boolean chamadaCotacaoFalhou = false;
@@ -103,12 +110,12 @@ public class SistemaCompras {
                 continue;
             }
 
-            BigDecimal somaItens = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);            
+            BigDecimal somaItens = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
             for (String sku : loteImutavel.keySet()) {
                 BigDecimal quantidade = BigDecimal.valueOf(loteImutavel.get(sku));
                 BigDecimal valorSku = precosCopiados.get(sku)
-                    .multiply(quantidade)
-                    .setScale(2, RoundingMode.HALF_EVEN);
+                        .multiply(quantidade)
+                        .setScale(2, RoundingMode.HALF_EVEN);
                 somaItens = somaItens.add(valorSku);
             }
             BigDecimal freteArredondado = frete.setScale(2, RoundingMode.HALF_EVEN);
@@ -124,6 +131,20 @@ public class SistemaCompras {
                 nomeVencedor = nome;
             }
         }
+
+        return new SelecaoMercado(vencedor, melhorPrecos, melhorFrete, nomeVencedor);
+    }
+
+    // fecha a rodada: cota, compra e divide
+    public ResultadoRodada fecharRodada() {
+        contador++;
+        Map<String, Integer> loteImutavel = montarLote();
+        SelecaoMercado selecao = cotarESelecionarMercado(loteImutavel);
+        Mercado vencedor = selecao.mercado();
+        Map<String, BigDecimal> melhorPrecos = selecao.precos();
+        BigDecimal melhorFrete = selecao.frete();
+        String nomeVencedor = selecao.nome();
+
         // compra
         String protocolo = null;
         try {
