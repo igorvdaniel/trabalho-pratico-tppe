@@ -1,16 +1,17 @@
 package supercompras;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Collections;
+import java.util.HashMap;
 
 public class Pedido {
     private String id;
     private String compradorId;
     private String mercado;
     private String protocolo;
-    private Map<String, Integer> itens = new HashMap<>();
-    private Map<String, BigDecimal> valoresPorSku = new HashMap<>();
+    private Map<String, Integer> itens = Map.of();
+    private Map<String, BigDecimal> valoresPorSku = Map.of();
     private BigDecimal subtotal;
     private BigDecimal frete;
     private BigDecimal total;
@@ -24,9 +25,9 @@ public class Pedido {
     public String getProtocolo() { return protocolo; }
     public void setProtocolo(String protocolo) { this.protocolo = protocolo; }
     public Map<String, Integer> getItens() { return itens; }
-    public void setItens(Map<String, Integer> itens) { this.itens = itens; }
+    public void setItens(Map<String, Integer> itens) { this.itens = Collections.unmodifiableMap(new HashMap<>(itens)); }
     public Map<String, BigDecimal> getValoresPorSku() { return valoresPorSku; }
-    public void setValoresPorSku(Map<String, BigDecimal> v) { this.valoresPorSku = v; }
+    public void setValoresPorSku(Map<String, BigDecimal> v) { this.valoresPorSku = Collections.unmodifiableMap(new HashMap<>(v)); }
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
     public BigDecimal getFrete() { return frete; }

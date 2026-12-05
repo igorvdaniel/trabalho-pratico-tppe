@@ -7,7 +7,6 @@ import java.math.RoundingMode;
 
 /**
  * Compras coletivas de supermercado.
- * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
@@ -36,7 +35,8 @@ public class SistemaCompras {
             Mercado mercado,
             Map<String, BigDecimal> precos,
             BigDecimal frete,
-            String nome) {
+            String nome,
+            BigDecimal total) {
     }
 
     private Map<String, Integer> montarLote() {
@@ -54,12 +54,8 @@ public class SistemaCompras {
         return Collections.unmodifiableMap(lote);
     }
 
-    private SelecaoMercado cotarESelecionarMercado(Map<String, Integer> loteImutavel) {
-        Mercado vencedor = null;
-        BigDecimal melhorTotal = null;
-        Map<String, BigDecimal> melhorPrecos = null;
-        BigDecimal melhorFrete = null;
-        String nomeVencedor = null;
+    private List<SelecaoMercado> cotarESelecionarMercado(Map<String, Integer> loteImutavel) {
+        List<SelecaoMercado> cotacoes = new ArrayList<>();
 
         for (Mercado m : mercados) {
             Map<String, BigDecimal> precosRecebidos = null;
@@ -121,70 +117,82 @@ public class SistemaCompras {
             BigDecimal freteArredondado = frete.setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal total = somaItens.add(freteArredondado);
 
-            int comparacaoTotal = melhorTotal == null ? -1 : total.compareTo(melhorTotal);
-            if (comparacaoTotal < 0
-                    || (comparacaoTotal == 0 && nome.compareTo(nomeVencedor) < 0)) {
-                melhorTotal = total;
-                vencedor = m;
-                melhorPrecos = precosCopiados;
-                melhorFrete = freteArredondado;
-                nomeVencedor = nome;
-            }
+            cotacoes.add(new SelecaoMercado(m, Map.copyOf(precosCopiados),
+                    freteArredondado, nome, total));
         }
 
-        return new SelecaoMercado(vencedor, melhorPrecos, melhorFrete, nomeVencedor);
+        cotacoes.sort(Comparator.comparing(SelecaoMercado::total)
+                .thenComparing(SelecaoMercado::nome));
+        return cotacoes;
     }
 
-    // fecha a rodada: cota, compra e divide
+    private record CompraRealizada(SelecaoMercado cotacao, String protocolo) {
+    }
+
+    private CompraRealizada realizarCompra(Map<String, Integer> loteImutavel,
+                                           List<SelecaoMercado> cotacoes) {
+        if (cotacoes.isEmpty()) {
+            throw new SemCotacaoValidaException("Nenhuma cotação válida");
+        }
+
+        Set<Mercado> mercadosTentados = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (SelecaoMercado cotacao : cotacoes) {
+            if (!mercadosTentados.add(cotacao.mercado())) {
+                continue;
+            }
+            try {
+                String protocolo = cotacao.mercado().comprar(loteImutavel, cotacao.precos());
+                if (protocolo != null && !protocolo.isBlank()) {
+                    return new CompraRealizada(cotacao, protocolo);
+                }
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                // A falha de compra permite tentar a próxima cotação válida.
+            }
+        }
+        throw new CompraNaoRealizadaException("Nenhum mercado aceitou a compra");
+    }
+
     public ResultadoRodada fecharRodada() {
+        if (listas.isEmpty()) {
+            throw new IllegalStateException("Nenhuma lista pendente");
+        }
         contador++;
         Map<String, Integer> loteImutavel = montarLote();
-        SelecaoMercado selecao = cotarESelecionarMercado(loteImutavel);
-        Mercado vencedor = selecao.mercado();
-        Map<String, BigDecimal> melhorPrecos = selecao.precos();
-        BigDecimal melhorFrete = selecao.frete();
-        String nomeVencedor = selecao.nome();
+        List<SelecaoMercado> cotacoes = cotarESelecionarMercado(loteImutavel);
+        CompraRealizada compra = realizarCompra(loteImutavel, cotacoes);
+       
+        Map<String, Map<String, Integer>> listasDaRodada = new TreeMap<>(listas);
+        listas.clear();
+        SelecaoMercado vencedora = compra.cotacao();
+        String protocolo = compra.protocolo();
+        String nomeVencedor = vencedora.nome();
 
-        // compra
-        String protocolo = null;
-        try {
-            protocolo = vencedor.comprar(loteImutavel, melhorPrecos);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
-        BigDecimal freteLote = melhorFrete;
-        double totalLote = 0;
-        // divide entre os compradores
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
-            Pedido p = new Pedido();
-            p.setId(protocolo + "-" + c);
-            p.setCompradorId(c);
-            p.setMercado(nomeVencedor);
-            p.setProtocolo(protocolo);
-            p.setItens(l);
-            double sub = 0;
-            Map<String, BigDecimal> valores = new HashMap<>();
-            for (String sku : l.keySet()) {
-                double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = Math.round(v * 100) / 100.0;
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
+        r.totalLote = vencedora.total();
+
+        r.pedidos.addAll(Fracionador.fracionar(listasDaRodada, loteImutavel,
+                vencedora.precos(), vencedora.frete(), nomeVencedor,
+                protocolo, r.totalLote));
+
+        PersistenciaException falhaPersistencia = null;
+        for (Pedido pedido : r.pedidos) {
+            try {
+                repo.salvar(pedido);
+            } catch (RuntimeException e) {
+                if (falhaPersistencia == null) {
+                    falhaPersistencia = new PersistenciaException(
+                            "Falha ao persistir pedidos da compra " + protocolo
+                                    + " no mercado " + nomeVencedor, e);
+                } else {
+                    falhaPersistencia.addSuppressed(e);
+                }
             }
-            p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
-            totalLote += sub + f;
-            r.pedidos.add(p);
-            repo.salvar(p);
         }
-        r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
-        listas.clear();
+        if (falhaPersistencia != null) {
+            throw falhaPersistencia;
+        }
         return r;
     }
 

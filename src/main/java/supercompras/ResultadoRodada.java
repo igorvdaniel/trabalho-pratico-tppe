@@ -10,8 +10,11 @@ public class ResultadoRodada {
     public BigDecimal totalLote;
     public List<Pedido> pedidos = new ArrayList<>();
 
-    public String getMercadoVencedor() { return mercadoVencedor; }
-    public String getProtocolo() { return protocolo; }
-    public BigDecimal getTotalLote() { return totalLote; }
-    public List<Pedido> getPedidos() { return pedidos; }
+    public String getMercadoVencedor() {return mercadoVencedor;}
+
+    public String getProtocolo() {return protocolo;}
+
+    public BigDecimal getTotalLote() {return totalLote;}
+
+    public List<Pedido> getPedidos() {return List.copyOf(pedidos);}
 }
