@@ -127,36 +127,40 @@ public class SistemaCompras {
         return cotacoes;
     }
 
-    // fecha a rodada: cota, compra e divide
-    public ResultadoRodada fecharRodada() {
-        contador++;
-        Map<String, Integer> loteImutavel = montarLote();
-        List<SelecaoMercado> cotacoes = cotarESelecionarMercado(loteImutavel);
+    private record CompraRealizada(SelecaoMercado cotacao, String protocolo) {
+    }
+
+    private CompraRealizada realizarCompra(Map<String, Integer> loteImutavel,
+                                           List<SelecaoMercado> cotacoes) {
         if (cotacoes.isEmpty()) {
             throw new SemCotacaoValidaException("Nenhuma cotação válida");
         }
 
-        SelecaoMercado vencedora = null;
-        String protocolo = null;
-        Set<Mercado> tentados = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Mercado> mercadosTentados = Collections.newSetFromMap(new IdentityHashMap<>());
         for (SelecaoMercado cotacao : cotacoes) {
-            if (!tentados.add(cotacao.mercado())) {
+            if (!mercadosTentados.add(cotacao.mercado())) {
                 continue;
             }
             try {
-                String resposta = cotacao.mercado().comprar(loteImutavel, cotacao.precos());
-                if (resposta != null && !resposta.isBlank()) {
-                    protocolo = resposta;
-                    vencedora = cotacao;
-                    break;
+                String protocolo = cotacao.mercado().comprar(loteImutavel, cotacao.precos());
+                if (protocolo != null && !protocolo.isBlank()) {
+                    return new CompraRealizada(cotacao, protocolo);
                 }
             } catch (MercadoIndisponivelException | RuntimeException e) {
                 // A falha de compra permite tentar a próxima cotação válida.
             }
         }
-        if (vencedora == null) {
-            throw new CompraNaoRealizadaException("Nenhum mercado aceitou a compra");
-        }
+        throw new CompraNaoRealizadaException("Nenhum mercado aceitou a compra");
+    }
+
+    // fecha a rodada: cota, compra e divide
+    public ResultadoRodada fecharRodada() {
+        contador++;
+        Map<String, Integer> loteImutavel = montarLote();
+        List<SelecaoMercado> cotacoes = cotarESelecionarMercado(loteImutavel);
+        CompraRealizada compra = realizarCompra(loteImutavel, cotacoes);
+        SelecaoMercado vencedora = compra.cotacao();
+        String protocolo = compra.protocolo();
         String nomeVencedor = vencedora.nome();
         Map<String, BigDecimal> melhorPrecos = vencedora.precos();
         BigDecimal melhorFrete = vencedora.frete();
