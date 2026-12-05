@@ -32,22 +32,27 @@ public class SistemaCompras {
         listas.put(compradorId, lista);
     }
 
+    private Map<String, Integer> montarLote() {
+    Map<String, Integer> lote = new TreeMap<>();
+    for (String c : listas.keySet()) {
+        Map<String, Integer> l = listas.get(c);
+        for (String sku : l.keySet()) {
+            if (lote.containsKey(sku)) {
+                lote.put(sku, lote.get(sku) + l.get(sku));
+            } else {
+                lote.put(sku, l.get(sku));
+            }
+        }
+    }
+    return Collections.unmodifiableMap(lote);
+}
+
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
         contador++;
         // junta todas as listas
-        Map<String, Integer> lote = new TreeMap<>();        
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
-            for (String sku : l.keySet()) {
-                if (lote.containsKey(sku)) {
-                    lote.put(sku, lote.get(sku) + l.get(sku));
-                } else {
-                    lote.put(sku, l.get(sku));
-                }
-            }
-        }
-        Map<String, Integer> loteImutavel = Collections.unmodifiableMap(lote);
+        Map<String, Integer> loteImutavel = montarLote();
+    
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
         BigDecimal melhorTotal = null;
