@@ -48,7 +48,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-05 | `FecharRodadaParte1Test` (`escolha_consideraFreteNaEscolhaDoMercado`, `escolha_arredondaCadaSkuAntesDeSomar`, `escolha_arredondaPrecoComHalfEvenSemEmpate`, `escolha_arredondaFreteComHalfEven`) | `6d30b3b` | `3d173fe` | |
 | RN-06 | `FecharRodadaParte1Test` (`escolha_empateEscolheNomeAlfabeticamenteMenor`) | `6d30b3b` | `75b4a27` | |
 | RN-07 | | | | |
-| RN-08 | | | | |
+| RN-08 | `CompraRodadaTest` (`compra_sucessoNaoTentaOutrosMercados`, `compra_failoverSegueOrdemDePrecoENome`, `compra_rejeitaProtocolosNuloVazioEEmBranco`, `compra_todasFalhamMantemListasParaNovaTentativa`, `compra_semCotacaoValidaMantemListas`, `compra_errorPropagaSemFailover`, `compra_recebeLoteEPrecosImutaveisSemSkusExtras`, `compra_usaCopiaDosPrecosAnteriorAMutacao`) | `dcdc328` | | |
 | RN-09 | | | | |
 | RN-10 | | | | |
 | RN-11 | `PedidoRepositorioJdbcTest` (`salvarGravaTextoLiteralmenteMesmoComAspasESql`, `buscarComInjecaoSql*`, `salvarGravaTextoLongoSemCortarNemFalhar`) — parte do repositório | `4602f8b`; textos longos: `2130bcf` | `a3eb08e`; textos longos: `f8c7fd9` | |
