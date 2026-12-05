@@ -36,7 +36,8 @@ public class SistemaCompras {
             Mercado mercado,
             Map<String, BigDecimal> precos,
             BigDecimal frete,
-            String nome) {
+            String nome,
+            BigDecimal total) {
     }
 
     private Map<String, Integer> montarLote() {
@@ -54,12 +55,8 @@ public class SistemaCompras {
         return Collections.unmodifiableMap(lote);
     }
 
-    private SelecaoMercado cotarESelecionarMercado(Map<String, Integer> loteImutavel) {
-        Mercado vencedor = null;
-        BigDecimal melhorTotal = null;
-        Map<String, BigDecimal> melhorPrecos = null;
-        BigDecimal melhorFrete = null;
-        String nomeVencedor = null;
+    private List<SelecaoMercado> cotarESelecionarMercado(Map<String, Integer> loteImutavel) {
+        List<SelecaoMercado> cotacoes = new ArrayList<>();
 
         for (Mercado m : mercados) {
             Map<String, BigDecimal> precosRecebidos = null;
@@ -121,42 +118,52 @@ public class SistemaCompras {
             BigDecimal freteArredondado = frete.setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal total = somaItens.add(freteArredondado);
 
-            int comparacaoTotal = melhorTotal == null ? -1 : total.compareTo(melhorTotal);
-            if (comparacaoTotal < 0
-                    || (comparacaoTotal == 0 && nome.compareTo(nomeVencedor) < 0)) {
-                melhorTotal = total;
-                vencedor = m;
-                melhorPrecos = precosCopiados;
-                melhorFrete = freteArredondado;
-                nomeVencedor = nome;
-            }
+            cotacoes.add(new SelecaoMercado(m, Map.copyOf(precosCopiados),
+                    freteArredondado, nome, total));
         }
 
-        return new SelecaoMercado(vencedor, melhorPrecos, melhorFrete, nomeVencedor);
+        cotacoes.sort(Comparator.comparing(SelecaoMercado::total)
+                .thenComparing(SelecaoMercado::nome));
+        return cotacoes;
     }
 
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
         contador++;
         Map<String, Integer> loteImutavel = montarLote();
-        SelecaoMercado selecao = cotarESelecionarMercado(loteImutavel);
-        Mercado vencedor = selecao.mercado();
-        Map<String, BigDecimal> melhorPrecos = selecao.precos();
-        BigDecimal melhorFrete = selecao.frete();
-        String nomeVencedor = selecao.nome();
-
-        // compra
-        String protocolo = null;
-        try {
-            protocolo = vencedor.comprar(loteImutavel, melhorPrecos);
-        } catch (Exception e) {
-            e.printStackTrace();
+        List<SelecaoMercado> cotacoes = cotarESelecionarMercado(loteImutavel);
+        if (cotacoes.isEmpty()) {
+            throw new SemCotacaoValidaException("Nenhuma cotação válida");
         }
+
+        SelecaoMercado vencedora = null;
+        String protocolo = null;
+        Set<Mercado> tentados = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (SelecaoMercado cotacao : cotacoes) {
+            if (!tentados.add(cotacao.mercado())) {
+                continue;
+            }
+            try {
+                String resposta = cotacao.mercado().comprar(loteImutavel, cotacao.precos());
+                if (resposta != null && !resposta.isBlank()) {
+                    protocolo = resposta;
+                    vencedora = cotacao;
+                    break;
+                }
+            } catch (MercadoIndisponivelException | RuntimeException e) {
+                // A falha de compra permite tentar a próxima cotação válida.
+            }
+        }
+        if (vencedora == null) {
+            throw new CompraNaoRealizadaException("Nenhum mercado aceitou a compra");
+        }
+        String nomeVencedor = vencedora.nome();
+        Map<String, BigDecimal> melhorPrecos = vencedora.precos();
+        BigDecimal melhorFrete = vencedora.frete();
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
         BigDecimal freteLote = melhorFrete;
-        double totalLote = 0;
         // divide entre os compradores
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
@@ -179,11 +186,10 @@ public class SistemaCompras {
             double f = freteLote.doubleValue() / listas.size();
             p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
             p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
-            totalLote += sub + f;
             r.pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
+        r.totalLote = vencedora.total();
         listas.clear();
         return r;
     }
