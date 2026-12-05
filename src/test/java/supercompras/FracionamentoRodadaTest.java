@@ -156,4 +156,137 @@ public class FracionamentoRodadaTest {
                 () -> p.getValoresPorSku().put(LEITE, BigDecimal.ZERO));
         assertThrows(UnsupportedOperationException.class, () -> r.getPedidos().clear());
     }
+
+    // RN-10: encerramento da rodada e falhas de persistência.
+    private static final String MERCADO = "Mercado Teste";
+    private static final String PROTOCOLO = "PROTO-1";
+
+    private static class MercadoFalso implements Mercado {
+        int compras;
+        public String nome() { return MERCADO; }
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+            return Map.of(LEITE, new BigDecimal("2.00"));
+        }
+        public BigDecimal frete(Map<String, Integer> itens) {
+            return new BigDecimal("0.00");
+        }
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precos) {
+            compras++;
+            return PROTOCOLO;
+        }
+    }
+
+    private static class RepositorioFalso implements PedidoRepositorio {
+        final List<String> tentativas = new ArrayList<>();
+        final List<Pedido> salvos = new ArrayList<>();
+        final Map<String, RuntimeException> falhas = new HashMap<>();
+
+        public void salvar(Pedido pedido) {
+            String id = pedido.getCompradorId();
+            tentativas.add(id);
+            if (falhas.containsKey(id)) throw falhas.get(id);
+            salvos.add(pedido);
+        }
+
+        public List<Pedido> buscarPorComprador(String id) {
+            return salvos.stream().filter(p -> p.getCompradorId().equals(id)).toList();
+        }
+    }
+
+    private SistemaCompras sistema(MercadoFalso mercado, RepositorioFalso repo) {
+        return new SistemaCompras(List.of(mercado), repo);
+    }
+
+    private void enviarTresListas(SistemaCompras s) {
+        s.receberLista("caio", Map.of(LEITE, 1));
+        s.receberLista("bia", Map.of(LEITE, 1));
+        s.receberLista("ana", Map.of(LEITE, 1));
+    }
+
+    @Test
+    public void encerramento_semListasLancaIllegalStateException() {
+        MercadoFalso mercado = new MercadoFalso();
+        RepositorioFalso repo = new RepositorioFalso();
+        SistemaCompras s = sistema(mercado, repo);
+        assertThrows(IllegalStateException.class, s::fecharRodada);
+        assertEquals(0, mercado.compras);
+        assertTrue(repo.tentativas.isEmpty());
+    }
+
+    @Test
+    public void encerramento_sucessoConsomeListasEPermiteNovaRodada() {
+        MercadoFalso mercado = new MercadoFalso();
+        RepositorioFalso repo = new RepositorioFalso();
+        SistemaCompras s = sistema(mercado, repo);
+        s.receberLista("ana", Map.of(LEITE, 1));
+        s.fecharRodada();
+        assertThrows(IllegalStateException.class, s::fecharRodada);
+        assertEquals(1, mercado.compras);
+        s.receberLista("ana", Map.of(LEITE, 2));
+        ResultadoRodada segunda = s.fecharRodada();
+        assertEquals(Map.of(LEITE, 2), segunda.getPedidos().get(0).getItens());
+        assertEquals(2, mercado.compras);
+    }
+
+    @Test
+    public void persistencia_salvaPedidosEmOrdemCrescente() {
+        MercadoFalso mercado = new MercadoFalso();
+        RepositorioFalso repo = new RepositorioFalso();
+        SistemaCompras s = sistema(mercado, repo);
+        enviarTresListas(s);
+        s.fecharRodada();
+        assertEquals(List.of("ana", "bia", "caio"), repo.tentativas);
+        assertEquals(3, repo.salvos.size());
+    }
+
+    @Test
+    public void persistencia_falhaNaoImpedeSalvarDemaisPedidos() {
+        MercadoFalso mercado = new MercadoFalso();
+        RepositorioFalso repo = new RepositorioFalso();
+        repo.falhas.put("ana", new IllegalStateException("Falha simulada"));
+        SistemaCompras s = sistema(mercado, repo);
+        enviarTresListas(s);
+        assertThrows(PersistenciaException.class, s::fecharRodada);
+        assertEquals(List.of("ana", "bia", "caio"), repo.tentativas);
+        assertEquals(List.of("bia", "caio"), repo.salvos.stream()
+                .map(Pedido::getCompradorId).toList());
+        assertEquals(1, mercado.compras);
+    }
+
+    @Test
+    public void persistencia_excecaoPreservaContextoCausaESuprimidas() {
+        MercadoFalso mercado = new MercadoFalso();
+        RepositorioFalso repo = new RepositorioFalso();
+        RuntimeException primeira = new IllegalStateException("Falha Ana");
+        RuntimeException segunda = new IllegalArgumentException("Falha Bia");
+        repo.falhas.put("ana", primeira);
+        repo.falhas.put("bia", segunda);
+        SistemaCompras s = sistema(mercado, repo);
+        enviarTresListas(s);
+        PersistenciaException erro = assertThrows(PersistenciaException.class, s::fecharRodada);
+        assertTrue(erro.getMessage().contains(MERCADO));
+        assertTrue(erro.getMessage().contains(PROTOCOLO));
+        assertSame(primeira, erro.getCause());
+        assertArrayEquals(new Throwable[]{segunda}, erro.getSuppressed());
+        assertEquals(List.of("ana", "bia", "caio"), repo.tentativas);
+        assertEquals(List.of("caio"), repo.salvos.stream().map(Pedido::getCompradorId).toList());
+    }
+
+    @Test
+    public void encerramento_falhaDePersistenciaNaoPermiteRecomprarLote() {
+        MercadoFalso mercado = new MercadoFalso();
+        RepositorioFalso repo = new RepositorioFalso();
+        repo.falhas.put("ana", new IllegalStateException("Falha simulada"));
+        SistemaCompras s = sistema(mercado, repo);
+        s.receberLista("ana", Map.of(LEITE, 1));
+        assertThrows(PersistenciaException.class, s::fecharRodada);
+        assertThrows(IllegalStateException.class, s::fecharRodada);
+        assertEquals(1, mercado.compras);
+        assertEquals(List.of("ana"), repo.tentativas);
+        repo.falhas.clear();
+        s.receberLista("ana", Map.of(LEITE, 3));
+        ResultadoRodada nova = s.fecharRodada();
+        assertEquals(Map.of(LEITE, 3), nova.getPedidos().get(0).getItens());
+        assertEquals(2, mercado.compras);
+    }
 }
