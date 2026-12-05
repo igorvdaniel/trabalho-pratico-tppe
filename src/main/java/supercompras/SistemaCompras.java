@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 import java.util.logging.Logger;
 import java.math.RoundingMode;
@@ -153,7 +154,35 @@ public class SistemaCompras {
         throw new CompraNaoRealizadaException("Nenhum mercado aceitou a compra");
     }
 
-    // fecha a rodada: cota, compra e divide
+    private static Map<String, BigInteger> repartirCentavos(
+            BigInteger total, Map<String, BigInteger> pesos) {
+        BigInteger somaPesos = pesos.values().stream()
+                .reduce(BigInteger.ZERO, BigInteger::add);
+        Map<String, BigInteger> parcelas = new TreeMap<>();
+        Map<String, BigInteger> restos = new HashMap<>();
+        BigInteger distribuido = BigInteger.ZERO;
+
+        for (String comprador : pesos.keySet()) {
+            BigInteger[] divisao = total.multiply(pesos.get(comprador))
+                    .divideAndRemainder(somaPesos);
+            parcelas.put(comprador, divisao[0]);
+            restos.put(comprador, divisao[1]);
+            distribuido = distribuido.add(divisao[0]);
+        }
+
+        List<String> ordem = new ArrayList<>(pesos.keySet());
+        ordem.sort(Comparator.<String, BigInteger>comparing(restos::get)
+                .reversed().thenComparing(Comparator.naturalOrder()));
+
+        int faltantes = total.subtract(distribuido).intValueExact();
+        assert faltantes >= 0 && faltantes <= ordem.size();
+        for (int i = 0; i < faltantes; i++) {
+            String comprador = ordem.get(i);
+            parcelas.put(comprador, parcelas.get(comprador).add(BigInteger.ONE));
+        }
+        return parcelas;
+    }
+
     public ResultadoRodada fecharRodada() {
         contador++;
         Map<String, Integer> loteImutavel = montarLote();
@@ -162,38 +191,64 @@ public class SistemaCompras {
         SelecaoMercado vencedora = compra.cotacao();
         String protocolo = compra.protocolo();
         String nomeVencedor = vencedora.nome();
-        Map<String, BigDecimal> melhorPrecos = vencedora.precos();
-        BigDecimal melhorFrete = vencedora.frete();
+
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = nomeVencedor;
         r.protocolo = protocolo;
-        BigDecimal freteLote = melhorFrete;
-        // divide entre os compradores
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
+        r.totalLote = vencedora.total();
+
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = new TreeMap<>();
+        for (String comprador : listas.keySet()) {
+            valoresPorComprador.put(comprador, new TreeMap<>());
+        }
+
+        for (String sku : loteImutavel.keySet()) {
+            BigDecimal valorLinha = vencedora.precos().get(sku)
+                    .multiply(BigDecimal.valueOf(loteImutavel.get(sku)))
+                    .setScale(2, RoundingMode.HALF_EVEN);
+            Map<String, BigInteger> pesos = new TreeMap<>();
+            for (String comprador : valoresPorComprador.keySet()) {
+                Integer quantidade = listas.get(comprador).get(sku);
+                if (quantidade != null) {
+                    pesos.put(comprador, BigInteger.valueOf(quantidade));
+                }
+            }
+            Map<String, BigInteger> parcelas = repartirCentavos(
+                    valorLinha.unscaledValue(), pesos);
+            for (String comprador : parcelas.keySet()) {
+                valoresPorComprador.get(comprador).put(sku,
+                        new BigDecimal(parcelas.get(comprador), 2));
+            }
+        }
+
+        Map<String, BigInteger> subtotais = new TreeMap<>();
+        for (String comprador : valoresPorComprador.keySet()) {
+            BigDecimal subtotal = valoresPorComprador.get(comprador).values().stream()
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+            subtotais.put(comprador, subtotal.unscaledValue());
+        }
+        Map<String, BigInteger> fretes = repartirCentavos(
+                vencedora.frete().unscaledValue(), subtotais);
+
+        BigDecimal totalPedidos = BigDecimal.ZERO.setScale(2);
+        for (String comprador : valoresPorComprador.keySet()) {
             Pedido p = new Pedido();
-            p.setId(protocolo + "-" + c);
-            p.setCompradorId(c);
+            p.setId(protocolo + "-" + comprador);
+            p.setCompradorId(comprador);
             p.setMercado(nomeVencedor);
             p.setProtocolo(protocolo);
-            p.setItens(l);
-            double sub = 0;
-            Map<String, BigDecimal> valores = new HashMap<>();
-            for (String sku : l.keySet()) {
-                double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = Math.round(v * 100) / 100.0;
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
-            }
-            p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
+            p.setItens(listas.get(comprador));
+            p.setValoresPorSku(valoresPorComprador.get(comprador));
+            BigDecimal subtotal = new BigDecimal(subtotais.get(comprador), 2);
+            BigDecimal frete = new BigDecimal(fretes.get(comprador), 2);
+            p.setSubtotal(subtotal);
+            p.setFrete(frete);
+            p.setTotal(subtotal.add(frete));
+            totalPedidos = totalPedidos.add(p.getTotal());
             r.pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = vencedora.total();
+        assert totalPedidos.equals(r.totalLote) : "Total dos pedidos diverge do lote";
         listas.clear();
         return r;
     }
