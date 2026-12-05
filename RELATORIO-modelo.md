@@ -1,7 +1,16 @@
 # Relatório do grupo: Compras Coletivas de Supermercado
 
 **Grupo:** _(nome do grupo)_
-**Integrantes (8):** _(nome, matrícula, @usuário no Git)_
+
+**Integrantes (8):**
+* ARTHUR HENRIQUE VIEIRA, 231034064, @arthurhvieira1
+* DAVI EMANUEL RIBEIRO DE OLIVEIRA, 231026616, @daviRoliveira
+* ÍGOR VERAS DANIEL, 231026385, @igorvdaniel
+* ISABELLA MENDES CHOUKAIRA, 231037692, @isabellachoukaira
+* KAUA VALE LEAO, 232014057, @KauaVL
+* MARCO MARQUES DE CASTRO, 211062197, @marcomarquesdc
+* MARIA EDUARDA DE AMORIM GALDINO, 231026483, @pyramidsf
+* YASMIN MOREIRA DO NASCIMENTO, 231012316, @Yasm1nNasc1mento
 
 > Este relatório é o seu roteiro para a defesa oral. Preencha com **fatos verificáveis** (hashes de commit, nomes de testes). Ele não substitui o domínio individual do código.
 
