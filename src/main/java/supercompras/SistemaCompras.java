@@ -154,6 +154,7 @@ public class SistemaCompras {
         throw new CompraNaoRealizadaException("Nenhum mercado aceitou a compra");
     }
 
+    
     private static Map<String, BigInteger> repartirCentavos(
             BigInteger total, Map<String, BigInteger> pesos) {
         BigInteger somaPesos = pesos.values().stream()
@@ -184,10 +185,16 @@ public class SistemaCompras {
     }
 
     public ResultadoRodada fecharRodada() {
+        if (listas.isEmpty()) {
+            throw new IllegalStateException("Nenhuma lista pendente");
+        }
         contador++;
         Map<String, Integer> loteImutavel = montarLote();
         List<SelecaoMercado> cotacoes = cotarESelecionarMercado(loteImutavel);
         CompraRealizada compra = realizarCompra(loteImutavel, cotacoes);
+    
+        Map<String, Map<String, Integer>> listasDaRodada = new TreeMap<>(listas);
+        listas.clear();
         SelecaoMercado vencedora = compra.cotacao();
         String protocolo = compra.protocolo();
         String nomeVencedor = vencedora.nome();
@@ -198,7 +205,7 @@ public class SistemaCompras {
         r.totalLote = vencedora.total();
 
         Map<String, Map<String, BigDecimal>> valoresPorComprador = new TreeMap<>();
-        for (String comprador : listas.keySet()) {
+        for (String comprador : listasDaRodada.keySet()) {
             valoresPorComprador.put(comprador, new TreeMap<>());
         }
 
@@ -208,7 +215,7 @@ public class SistemaCompras {
                     .setScale(2, RoundingMode.HALF_EVEN);
             Map<String, BigInteger> pesos = new TreeMap<>();
             for (String comprador : valoresPorComprador.keySet()) {
-                Integer quantidade = listas.get(comprador).get(sku);
+                Integer quantidade = listasDaRodada.get(comprador).get(sku);
                 if (quantidade != null) {
                     pesos.put(comprador, BigInteger.valueOf(quantidade));
                 }
@@ -237,7 +244,7 @@ public class SistemaCompras {
             p.setCompradorId(comprador);
             p.setMercado(nomeVencedor);
             p.setProtocolo(protocolo);
-            p.setItens(listas.get(comprador));
+            p.setItens(listasDaRodada.get(comprador));
             p.setValoresPorSku(valoresPorComprador.get(comprador));
             BigDecimal subtotal = new BigDecimal(subtotais.get(comprador), 2);
             BigDecimal frete = new BigDecimal(fretes.get(comprador), 2);
@@ -246,10 +253,25 @@ public class SistemaCompras {
             p.setTotal(subtotal.add(frete));
             totalPedidos = totalPedidos.add(p.getTotal());
             r.pedidos.add(p);
-            repo.salvar(p);
         }
         assert totalPedidos.equals(r.totalLote) : "Total dos pedidos diverge do lote";
-        listas.clear();
+        PersistenciaException falhaPersistencia = null;
+        for (Pedido pedido : r.pedidos) {
+            try {
+                repo.salvar(pedido);
+            } catch (RuntimeException e) {
+                if (falhaPersistencia == null) {
+                    falhaPersistencia = new PersistenciaException(
+                            "Falha ao persistir pedidos da compra " + protocolo
+                                    + " no mercado " + nomeVencedor, e);
+                } else {
+                    falhaPersistencia.addSuppressed(e);
+                }
+            }
+        }
+        if (falhaPersistencia != null) {
+            throw falhaPersistencia;
+        }
         return r;
     }
 
