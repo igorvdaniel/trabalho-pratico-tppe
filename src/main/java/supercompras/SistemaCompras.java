@@ -12,10 +12,9 @@ public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
     private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
 
-    public List<Mercado> mercados;
-    public PedidoRepositorio repo;
-    public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
-    static int contador = 0;
+    private final List<Mercado> mercados;
+    private final PedidoRepositorio repo;
+    private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
         this.mercados = mercados;
@@ -156,7 +155,6 @@ public class SistemaCompras {
         if (listas.isEmpty()) {
             throw new IllegalStateException("Nenhuma lista pendente");
         }
-        contador++;
         Map<String, Integer> loteImutavel = montarLote();
         List<SelecaoMercado> cotacoes = cotarESelecionarMercado(loteImutavel);
         CompraRealizada compra = realizarCompra(loteImutavel, cotacoes);
