@@ -98,4 +98,4 @@ _O que o sistema ainda não protege. Honestidade vale ponto na defesa._
 
 | Integrante | Principais contribuições (commits, testes, partes do código) |
 |---|---|
-| | |
+| Isabella M. Choukaira | RN-08: criação dos oito testes de `CompraRodadaTest`, implementação da compra com fail-over, tratamento de exceções, validação de protocolos, proteção dos mapas e extração do método `realizarCompra()`. Ciclo TDD: RED (`dcdc328`), GREEN (`1a2bf12`) e REFACTOR (`1699bac`). Documentação dos code smells e das técnicas de programação defensiva aplicadas. |
