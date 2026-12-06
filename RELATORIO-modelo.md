@@ -110,6 +110,8 @@ listas recebidas -> ValidadorEntrada -> listas pendentes
 _Defesa em excesso também é defeito. Cite pelo menos três lugares onde o grupo decidiu **não** validar ou **não** capturar algo, com a justificativa._
 
 - **Não capturar `Error` durante a compra:** a captura se limita a `MercadoIndisponivelException` e `RuntimeException`, pois erros graves não devem ser mascarados pelo fail-over. Essa decisão é protegida por `compra_errorPropagaSemFailover`.
+- **Não rejeitar SKUs extras na cotação:** o sistema valida os preços dos SKUs que estão no lote e ignora chaves adicionais, conforme a RN-04. Rejeitá-las descartaria cotações que a especificação considera válidas. Teste: `escolha_ignoraSkusExtrasNaCotacao`.
+- **Adiar a imutabilidade de `Pedido` e `ResultadoRodada`:** mantivemos os setters de `Pedido` e os campos públicos de `ResultadoRodada` para evitar, no fim do trabalho, uma alteração ampla na montagem dos pedidos e na hidratação JDBC. A API congelada exige somente os getters, então isso é uma decisão de escopo e risco do grupo, não uma exigência de compatibilidade; a mutabilidade permanece como limitação conhecida.
 
 ## 6. Decisões difíceis e divergências do grupo
 
