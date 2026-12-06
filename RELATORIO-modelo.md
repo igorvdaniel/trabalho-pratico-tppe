@@ -16,7 +16,32 @@
 
 ## 1. Visão geral da arquitetura
 
-_Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades). Um diagrama simples é bem-vindo._
+No legado, `SistemaCompras.fecharRodada()` concentrava validação, montagem do lote,
+cotações, compra, fracionamento e persistência. A implementação atual separa essas
+responsabilidades:
+
+- `SistemaCompras` coordena a rodada e conversa com os mercados pela interface `Mercado`.
+- `ValidadorEntrada` valida e copia as listas recebidas; as cotações são verificadas antes da seleção.
+- `Fracionador` distribui os valores dos itens e do frete entre os compradores pelo método do maior resto.
+- `PedidoRepositorio` define a fronteira de persistência; `PedidoRepositorioJdbc` grava e consulta pedidos com JDBC.
+- `Pedido` e `ResultadoRodada` representam os dados produzidos; exceções específicas identificam falhas de entrada, cotação, compra e persistência.
+
+```text
+listas recebidas -> ValidadorEntrada -> listas pendentes
+                                           |
+                                           v
+                                     SistemaCompras <----> Mercado
+                                           |
+                                           v
+                                      Fracionador
+                                           |
+                                           v
+                                        pedidos
+                                      /         \
+                                     v           v
+                         PedidoRepositorio   ResultadoRodada
+                          (persistência)        (retorno)
+```
 
 ## 2. Code smells e refatorações
 
@@ -92,7 +117,11 @@ _Pelo menos duas decisões em que houve discordância, as alternativas e o crit�
 
 ## 7. Limitações conhecidas
 
-_O que o sistema ainda não protege. Honestidade vale ponto na defesa._
+- **Integração com mercados:** há apenas a interface `Mercado`, sem adaptadores de rede para mercados reais. As chamadas são síncronas e não têm timeout; um mercado que não responde pode bloquear `fecharRodada()`.
+- **Concorrência e configuração dos mercados:** `SistemaCompras` não sincroniza chamadas concorrentes a `receberLista()` e `fecharRodada()`. Além disso, mantém a referência à lista de mercados recebida no construtor, sem cópia defensiva; o chamador pode alterá-la depois.
+- **Falha após compra confirmada:** as listas são consumidas antes da persistência, e os pedidos são salvos individualmente. Se algum salvamento falhar, o sistema tenta salvar os demais e lança `PersistenciaException`, mas não há fila de retry nem mecanismo de reconciliação automática; os pedidos já salvos permanecem gravados.
+- **Mutabilidade dos resultados:** `Pedido` ainda tem setters, e `ResultadoRodada` expõe campos públicos, inclusive a lista interna `pedidos`. Embora `getPedidos()`, `getItens()` e `getValoresPorSku()` devolvam coleções não modificáveis, quem recebe o resultado ainda pode alterar os objetos por esses campos e setters.
+- **Limite numérico da persistência:** os valores monetários são gravados em colunas `DECIMAL(19,2)`, mas a regra de cotação não define teto para preço ou frete. Um valor muito alto pode ser aceito e comprado, mas exceder a capacidade da coluna ao persistir.
 
 ## 8. Quem fez o quê
 
