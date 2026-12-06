@@ -115,7 +115,23 @@ _Defesa em excesso também é defeito. Cite pelo menos três lugares onde o grup
 
 ## 6. Decisões difíceis e divergências do grupo
 
-_Pelo menos duas decisões em que houve discordância, as alternativas e o critério usado._
+### 1. Tipo `Dinheiro` ou `BigDecimal` direto (RN-05 / *Primitive Obsession*, smell #3)
+
+Ao substituir `double` por aritmética exata na RN-05, discutimos criar um *value object* `Dinheiro` ou usar `BigDecimal` diretamente.
+
+- **Alternativa A:** criar `Dinheiro`, encapsulando escala 2 e arredondamento `HALF_EVEN`.
+- **Alternativa B:** usar `BigDecimal` nos cálculos de `cotarESelecionarMercado()`, centralizando as constantes e regras de arredondamento.
+
+**Decisão:** alternativa B. A API congelada (`Mercado`, `ResultadoRodada` e `Pedido`) já usa `BigDecimal`, assim como `Fracionador` e `PedidoRepositorioJdbc`. Introduzir `Dinheiro` apenas na primeira parte de `fecharRodada()` exigiria conversões nas fronteiras e aumentaria o acoplamento entre partes do sistema sem benefício prático proporcional para esta entrega.
+
+### 2. `Collections.unmodifiableMap(TreeMap)` ou `Map.copyOf()` no lote (RN-03)
+
+Discutimos como garantir a imutabilidade do lote entregue aos mercados.
+
+- **Alternativa A:** usar `Map.copyOf(lote)`, criando uma cópia imutável.
+- **Alternativa B:** montar o lote em um `TreeMap` local e devolvê-lo envolvido por `Collections.unmodifiableMap`; usar `Map.copyOf()` nos preços copiados para a compra.
+
+**Decisão:** alternativa B. O `TreeMap` é local a `montarLote()` e nenhuma referência mutável escapa, então o wrapper impede alterações pelo mercado e preserva a ordem alfabética dos SKUs. `Map.copyOf()` é usado para os preços copiados antes da compra.
 
 ## 7. Limitações conhecidas
 
