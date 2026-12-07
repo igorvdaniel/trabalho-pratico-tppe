@@ -12,7 +12,6 @@
 * MARIA EDUARDA DE AMORIM GALDINO, 231026483, @pyramidsf
 * YASMIN MOREIRA DO NASCIMENTO, 231012316, @Yasm1nNasc1mento
 
-> Este relatório é o seu roteiro para a defesa oral. Preencha com **fatos verificáveis** (hashes de commit, nomes de testes). Ele não substitui o domínio individual do código.
 
 ## 1. Visão geral da arquitetura
 
@@ -107,7 +106,6 @@ listas recebidas -> ValidadorEntrada -> listas pendentes
 
 ## 5. Onde NÃO aplicamos defesa (e por quê)
 
-_Defesa em excesso também é defeito. Cite pelo menos três lugares onde o grupo decidiu **não** validar ou **não** capturar algo, com a justificativa._
 
 - **Não capturar `Error` durante a compra:** a captura se limita a `MercadoIndisponivelException` e `RuntimeException`, pois erros graves não devem ser mascarados pelo fail-over. Essa decisão é protegida por `compra_errorPropagaSemFailover`.
 - **Não rejeitar SKUs extras na cotação:** o sistema valida os preços dos SKUs que estão no lote e ignora chaves adicionais, conforme a RN-04. Rejeitá-las descartaria cotações que a especificação considera válidas. Teste: `escolha_ignoraSkusExtrasNaCotacao`.
