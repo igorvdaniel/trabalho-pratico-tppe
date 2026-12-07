@@ -1,6 +1,6 @@
 # Relatório do grupo: Compras Coletivas de Supermercado
 
-**Grupo:** _(nome do grupo)_
+**Grupo:** Grupo Nexus
 
 **Integrantes (8):**
 * ARTHUR HENRIQUE VIEIRA, 231034064, @arthurhvieira1
