@@ -2,6 +2,8 @@
 
 **Grupo:** Grupo Nexus
 
+**Vídeo de Apresentação:** [https://youtu.be/xk-uLu3cAtE](https://youtu.be/xk-uLu3cAtE)
+
 **Integrantes (8):**
 * ARTHUR HENRIQUE VIEIRA, 231034064, @arthurhvieira1
 * DAVI EMANUEL RIBEIRO DE OLIVEIRA, 231026616, @daviRoliveira
